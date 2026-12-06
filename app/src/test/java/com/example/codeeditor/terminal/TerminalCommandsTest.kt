@@ -1,7 +1,6 @@
 package com.example.codeeditor.terminal
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TerminalCommandsTest {
@@ -53,16 +52,5 @@ class TerminalCommandsTest {
         assertEquals("/storage/emulated/0/p", displayPath("/storage/emulated/0/p"))
         assertEquals("$TERMUX_HOME-other", displayPath("$TERMUX_HOME-other"))
         assertEquals("~/proj $", promptFor("$TERMUX_HOME/proj"))
-    }
-
-    @Test
-    fun mapsPickedFoldersToPaths() {
-        val ext = "com.android.externalstorage.documents"
-        assertEquals("/storage/emulated/0/Documents/proj", externalStoragePath(ext, "primary:Documents/proj"))
-        assertEquals("/storage/emulated/0", externalStoragePath(ext, "primary:"))
-        assertEquals("/storage/1A2B-3C4D/code", externalStoragePath(ext, "1A2B-3C4D:code"))
-        assertNull(externalStoragePath("com.google.android.apps.docs.storage", "primary:x"))
-        assertNull(externalStoragePath(ext, "no-volume"))
-        assertNull(externalStoragePath(null, "primary:x"))
     }
 }

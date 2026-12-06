@@ -229,6 +229,17 @@ class TerminalVMTest {
     }
 
     @Test
+    fun unreachableTermuxProjectNeedsNoStoragePermission() = runTest(dispatcher) {
+        val (vm, _) = connectedVm { req, _ -> ExecResult(if (req.command == "pwd") 1 else 0, null, false) }
+        vm.setProjectDirectory("$TERMUX_HOME/gone")
+        vm.send("ls")
+        advanceUntilIdle()
+        assertNull(vm.cwd.value)
+        assertTrue(vm.text(ChunkStyle.INFO).contains("Can't open the project"))
+        assertFalse(vm.text(ChunkStyle.INFO).contains("termux-setup-storage"))
+    }
+
+    @Test
     fun historyWalksSentCommands() = runTest(dispatcher) {
         val (vm, _) = connectedVm()
         vm.send("a")
