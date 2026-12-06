@@ -4,7 +4,6 @@ import android.os.Environment
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.action.ViewActions.doubleClick
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
@@ -63,8 +62,7 @@ class GitDiffTest {
         val main = E2e.resumed(MainActivity::class.java)
         E2e.waitForEditor(main)
         onView(E2e.treeEntry(name)).perform(click())
-        onView(E2e.treeEntry("main.cpp")).perform(doubleClick())
-        E2e.waitUntil("main.cpp open") { E2e.editorText(main) == ORIGINAL }
+        E2e.openFromTree("main.cpp") { E2e.editorText(main) == ORIGINAL }
         // An undoable edit, unlike setValue; not saved yet.
         E2e.evalEditor(main, "editor.executeEdits('e2e', [{ range: editor.getModel().getFullModelRange(), text: ${JSONObject.quote(EDITED)} }]); true")
 
