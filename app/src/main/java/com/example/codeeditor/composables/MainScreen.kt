@@ -383,30 +383,6 @@ fun ButtonRow(codeVM: CodeVM, currentColorMode: String, currentLanguage: String,
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Git Status") },
-                            onClick = { 
-                                showMainMenu = false
-                                showGitSubmenu = false
-                                mainActivity.gitStatus()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Add All") },
-                            onClick = { 
-                                showMainMenu = false
-                                showGitSubmenu = false
-                                mainActivity.gitAddAll()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Commit") },
-                            onClick = { 
-                                showMainMenu = false
-                                showGitSubmenu = false
-                                mainActivity.gitCommit()
-                            }
-                        )
-                        DropdownMenuItem(
                             text = { Text("Push") },
                             onClick = { 
                                 showMainMenu = false

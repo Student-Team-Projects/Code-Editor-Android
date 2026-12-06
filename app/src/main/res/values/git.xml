@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="git_more">More Git actions</string>
+    <string name="git_commit_message">Commit message</string>
+    <string name="git_commit">Commit</string>
+    <string name="git_init">Initialize repository</string>
+    <string name="git_push">Push</string>
+    <string name="git_add_remote">Add remote</string>
+    <string name="git_clone">Clone repository</string>
+
+    <!-- Change colours, in the Git panel and the project tree; values-night has the dark theme's. -->
+    <color name="git_added">#2E7D32</color>
+    <color name="git_modified">#A15C00</color>
+    <color name="git_conflict">#C62828</color>
+
+    <!-- Tags of the tree entries: their path relative to the project, for their Git mark, and whether they are folders. -->
+    <item name="tree_rel_path" type="id" />
+    <item name="tree_is_directory" type="id" />
+
+    <style name="GitRowAction">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+</resources>

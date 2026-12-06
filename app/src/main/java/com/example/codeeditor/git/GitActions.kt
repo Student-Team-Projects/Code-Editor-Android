@@ -19,7 +19,8 @@ sealed class GitProject {
 
 /**
     The git panel's actions for the open project. Each saves the open file first, so git sees the editor's text,
-    then runs off the main thread, one action at a time, and reports its outcome through [show].
+    then runs off the main thread, one action at a time. Afterwards it publishes the panel's new state through
+    [onState], and its outcome, if worth a message, through [show].
  */
 class GitActions(
     private val scope: CoroutineScope,
@@ -29,8 +30,33 @@ class GitActions(
     private val saveFirst: Consumer<Runnable>,
     private val show: Consumer<String>,
     private val serviceFor: (String) -> GitService,
+    private val onState: Consumer<GitPanelState>,
+    /** Runs after an action changed files in the working tree, so the editor and the tree can reload them. */
+    private val onFilesChanged: Runnable,
 ) {
     private val lock = Mutex()
+    private var refreshQueued = false
+
+    /**
+        Publishes the project's status, without saving first. Calls made while one is waiting are dropped:
+        the waiting one reads the status later anyway.
+     */
+    fun refresh() {
+        if (refreshQueued) return
+        refreshQueued = true
+        scope.launch {
+            lock.withLock {
+                refreshQueued = false
+                // Read the project only now: it may have changed while this waited.
+                val state = when (val target = project()) {
+                    GitProject.None -> GitPanelState.Unavailable(NO_PROJECT)
+                    GitProject.NotLocal -> GitPanelState.Unavailable(NOT_LOCAL)
+                    is GitProject.Local -> stateOf(serviceFor(target.path), target.path)
+                }
+                onState.accept(state)
+            }
+        }
+    }
 
     fun init() = launch { service, path ->
         val status = service.status()
@@ -39,20 +65,43 @@ class GitActions(
         "Initialized a Git repository in $path"
     }
 
-    fun status() = launch { service, _ -> describe(service.status()) }
-
-    fun addAll() = launch { service, _ ->
-        requireRepo(service)
-        service.addAll()
-        "Staged ${service.status().staged.size} file(s)."
+    fun stage(row: GitRow.File) = launch { service, _ ->
+        service.add(row.paths)
+        null
     }
 
-    fun commit(message: String) {
+    fun stageAll() = launch { service, _ ->
+        requireRepo(service)
+        service.addAll()
+        null
+    }
+
+    fun unstage(row: GitRow.File) = launch { service, _ ->
+        service.unstage(row.paths)
+        null
+    }
+
+    fun unstageAll() = launch { service, _ ->
+        service.unstage(requireRepo(service).staged.flatMap { GitRow.File(GitSection.STAGED, it).paths })
+        null
+    }
+
+    /** Restores the file's staged version, or deletes it if it's untracked. The caller asks for confirmation. */
+    fun discard(row: GitRow.File) = launch { service, _ ->
+        if (row.change.kind == ChangeKind.UNTRACKED) service.deleteUntracked(row.paths) else service.restore(row.paths)
+        onFilesChanged.run()
+        null
+    }
+
+    /** [onCommitted] runs on success, e.g. to clear the message box. */
+    @JvmOverloads
+    fun commit(message: String, onCommitted: Runnable = Runnable {}) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return show.accept("Commit message cannot be empty.")
         launch { service, _ ->
-            if (requireRepo(service).staged.isEmpty()) return@launch "Nothing to commit. Use \"add all\" first."
+            if (requireRepo(service).staged.isEmpty()) return@launch "Nothing to commit. Stage changes first."
             service.commit(trimmed, author())
+            onCommitted.run()
             "Committed: $trimmed"
         }
     }
@@ -70,7 +119,8 @@ class GitActions(
         }
     }
 
-    private fun launch(action: suspend (GitService, String) -> String) {
+    /** Runs [action], whose result is a message to show, if any, then publishes the new state. */
+    private fun launch(action: suspend (GitService, String) -> String?) {
         val path = when (val target = project()) {
             GitProject.None -> return show.accept(NO_PROJECT)
             GitProject.NotLocal -> return show.accept(NOT_LOCAL)
@@ -79,8 +129,9 @@ class GitActions(
         saveFirst.accept(Runnable {
             scope.launch {
                 val message = lock.withLock {
-                    try {
-                        action(serviceFor(path), path)
+                    val service = serviceFor(path)
+                    val message = try {
+                        action(service, path)
                     } catch (e: GitException) {
                         e.message ?: "Git failed"
                     } catch (e: CancellationException) {
@@ -88,10 +139,23 @@ class GitActions(
                     } catch (e: Exception) {
                         "Git failed: ${e.message ?: e.javaClass.simpleName}"
                     }
+                    onState.accept(stateOf(service, path))
+                    message
                 }
-                show.accept(message)
+                message?.let { show.accept(it) }
             }
         })
+    }
+
+    private suspend fun stateOf(service: GitService, path: String): GitPanelState = try {
+        val status = service.status()
+        if (status.isRepo) GitPanelState.Repo(status, path) else GitPanelState.NotARepo
+    } catch (e: GitException) {
+        GitPanelState.Unavailable(e.message ?: "Git failed")
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        GitPanelState.Unavailable("Git failed: ${e.message ?: e.javaClass.simpleName}")
     }
 
     private suspend fun requireRepo(service: GitService): GitStatus =
@@ -103,18 +167,5 @@ class GitActions(
     companion object {
         const val NO_PROJECT = "Open a project first."
         const val NOT_LOCAL = "Git works only for projects in this device's storage or in Termux."
-
-        fun describe(status: GitStatus): String {
-            if (!status.isRepo) return JGitService.NOT_A_REPO
-            if (status.isClean) return "Working tree clean. Nothing to commit."
-            val byKind = status.unstaged.groupingBy { it.kind }.eachCount()
-            val changed = (byKind[ChangeKind.MODIFIED] ?: 0) + (byKind[ChangeKind.DELETED] ?: 0) + (byKind[ChangeKind.ADDED] ?: 0)
-            return listOfNotNull(
-                status.staged.size.takeIf { it > 0 }?.let { "Staged: $it file(s)" },
-                changed.takeIf { it > 0 }?.let { "Changed: $it file(s)" },
-                byKind[ChangeKind.UNTRACKED]?.let { "Untracked: $it file(s)" },
-                byKind[ChangeKind.CONFLICT]?.let { "Conflicts: $it file(s)" },
-            ).joinToString("\n")
-        }
     }
 }

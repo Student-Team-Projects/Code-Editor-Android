@@ -9,14 +9,12 @@ import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.codeeditor.MainActivity
 import com.example.codeeditor.R
 import com.example.codeeditor.activities.StartActivity
 import com.example.codeeditor.terminal.TERMUX_HOME
 import com.example.codeeditor.termux.q
-import org.hamcrest.Matchers.endsWith
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,7 +62,7 @@ class StandardWorkflowTest {
         FolderPicker.pick(FolderPicker.Root.TERMUX, projectName)
 
         val main = E2e.resumed(MainActivity::class.java)
-        onView(withText(endsWith(projectName))).check(matches(isDisplayed()))
+        onView(E2e.treeEntry(projectName)).check(matches(isDisplayed()))
         E2e.waitForEditor(main)
 
         createFile(main, "main.cpp", source)
@@ -84,7 +82,7 @@ class StandardWorkflowTest {
         val inProject = "cd ${q(projectPath)} &&"
         git.init()
         E2e.waitUntil("the repository created") { E2e.termux("$inProject git rev-parse --show-toplevel").trim() == projectPath }
-        git.addAll()
+        git.stageAll()
         E2e.waitUntil("main.cpp staged") { E2e.termux("$inProject git diff --cached --name-only").lines().contains("main.cpp") }
         git.commit(COMMIT_MESSAGE)
         E2e.waitUntil("the commit made") { E2e.termux("$inProject git log -1 --format=%s").trim() == COMMIT_MESSAGE }
@@ -111,8 +109,8 @@ class StandardWorkflowTest {
         val main = E2e.resumed(MainActivity::class.java)
         E2e.waitForEditor(main)
         // The project folder starts collapsed.
-        onView(withText(endsWith(projectName))).perform(click())
-        onView(withText(endsWith("main.cpp"))).perform(doubleClick())
+        onView(E2e.treeEntry(projectName)).perform(click())
+        onView(E2e.treeEntry("main.cpp")).perform(doubleClick())
         E2e.waitUntil("main.cpp reopened") { E2e.editorText(main) == source }
         assertEquals("main.cpp", E2e.onMainSync { main.currentFileName })
     }

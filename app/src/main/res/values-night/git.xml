@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="git_added">#81C784</color>
+    <color name="git_modified">#FFB74D</color>
+    <color name="git_conflict">#E57373</color>
+</resources>

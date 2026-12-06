@@ -60,6 +60,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.example.codeeditor.terminal.ChunkStyle
 import com.example.codeeditor.terminal.OutputChunk
 import com.example.codeeditor.terminal.filesystemPathOf
@@ -67,6 +68,7 @@ import com.example.codeeditor.terminal.promptFor
 import com.example.codeeditor.termux.ConnectionState
 import com.example.codeeditor.ui.theme.CodeEditorTheme
 import com.example.codeeditor.viewmodels.TerminalVM
+import kotlinx.coroutines.launch
 
 /** Lets the View-based main screen embed the terminal. */
 object TerminalPanelHost {
@@ -86,6 +88,19 @@ object TerminalPanelHost {
     @JvmStatic
     fun setProjectDirectory(activity: AppCompatActivity, treeUri: Uri?) {
         viewModel(activity).setProjectDirectory(filesystemPathOf(treeUri))
+    }
+
+    /** Runs [action] each time a terminal command finishes, while the activity lives. */
+    @JvmStatic
+    fun onCommandFinished(activity: AppCompatActivity, action: Runnable) {
+        val vm = viewModel(activity)
+        activity.lifecycleScope.launch {
+            var wasRunning = false
+            vm.running.collect { running ->
+                if (wasRunning && !running) action.run()
+                wasRunning = running
+            }
+        }
     }
 
     private fun viewModel(activity: AppCompatActivity) = ViewModelProvider(activity)[TerminalVM::class.java]

@@ -7,14 +7,12 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.doubleClick
 import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.codeeditor.MainActivity
 import com.example.codeeditor.R
 import com.example.codeeditor.activities.StartActivity
 import com.example.codeeditor.terminal.TERMUX_HOME
 import com.example.codeeditor.termux.q
-import org.hamcrest.Matchers.endsWith
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -76,8 +74,8 @@ class TerminalFollowsProjectTest {
         // Saving still works in the continued project.
         onView(withId(R.id.editor_tab)).perform(click())
         E2e.onMainSync { resumed.showPanel(resumed.findViewById(R.id.ExplorerLayout)) }
-        onView(withText(endsWith(name))).perform(click())
-        onView(withText(endsWith("notes.txt"))).perform(doubleClick())
+        onView(E2e.treeEntry(name)).perform(click())
+        onView(E2e.treeEntry("notes.txt")).perform(doubleClick())
         E2e.waitUntil("notes.txt open") { E2e.editorText(resumed) == "old\n" }
         E2e.setEditorText(resumed, "new\n")
         E2e.onMainSync { resumed.showPanel(resumed.findViewById(R.id.fileBar)) }

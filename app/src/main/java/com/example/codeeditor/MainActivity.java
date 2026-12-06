@@ -42,7 +42,9 @@ import com.example.codeeditor.composables.TerminalPanelHost;
 import com.example.codeeditor.git.GitActions;
 import com.example.codeeditor.git.GitAuthorPrefs;
 import com.example.codeeditor.git.GitProject;
+import com.example.codeeditor.git.GitPanelState;
 import com.example.codeeditor.git.GitService;
+import com.example.codeeditor.git.TreeMarksKt;
 import com.example.codeeditor.terminal.ProjectPathsKt;
 import com.example.codeeditor.termux.TermuxSession;
 import com.example.codeeditor.termux.ssh.SshProfile;
@@ -58,6 +60,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -207,18 +210,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         try {
-            StringBuilder stringBuilder = new StringBuilder();
-            InputStream inputStream = getContentResolver().openInputStream(uri);
-            if (inputStream != null) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    stringBuilder.append(line).append("\n");
-                }
-                reader.close();
-                inputStream.close();
-            }
-            String content = stringBuilder.toString();
+            String content = readUri(uri);
             String fileName = getFileNameFromUri(uri);
             if (fileName == null) fileName = "file.txt";
 
@@ -228,6 +220,19 @@ public class MainActivity extends AppCompatActivity {
             Log.e("MainActivity", "Error opening file from Uri: " + uri, e);
             Toast.makeText(this, "Failed to open file: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private String readUri(Uri uri) throws IOException {
+        StringBuilder stringBuilder = new StringBuilder();
+        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
+            if (inputStream == null) throw new IOException("No input stream for " + uri);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                stringBuilder.append(line).append("\n");
+            }
+        }
+        return stringBuilder.toString();
     }
 
     /** @param uri null for a file under the app's files dir, which {@code name} is then relative to */
@@ -277,7 +282,11 @@ public class MainActivity extends AppCompatActivity {
             boolean saved = uri != null ? writeToUri(uri, content) : FilesController.saveFile(name, content, this);
             boolean stillOpen = Objects.equals(uri, currentFileUri) && Objects.equals(name, currentFileName);
             if (saved && stillOpen) savedContent = content;
-            if (saved) then.run();
+            if (saved) {
+                // Its Git status may have changed.
+                git.refresh();
+                then.run();
+            }
         });
     }
 
@@ -292,6 +301,13 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Error saving file: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
             return false;
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Files may have changed in other apps, e.g. Termux.
+        git.refresh();
     }
 
     @Override
@@ -453,33 +469,66 @@ public class MainActivity extends AppCompatActivity {
                 then -> saveOpenFile(false, then),
                 message -> Toast.makeText(this, message, Toast.LENGTH_LONG).show(),
                 // A repository in the app's files dir itself (made by older versions) mustn't swallow its projects.
-                path -> GitService.Companion.forProject(path, TermuxSession.getShared(), getFilesDir())
+                path -> GitService.Companion.forProject(path, TermuxSession.getShared(), getFilesDir()),
+                this::showGitState,
+                this::reloadAfterGit
         );
+    }
+
+    public GitActions getGit() {
+        return git;
+    }
+
+    private void showGitState(GitPanelState state) {
+        GithubBar<?> githubBar = findViewById(R.id.githubBar);
+        githubBar.show(state);
+        DirectoryTreeController.setMarks(this, state instanceof GitPanelState.Repo
+                ? TreeMarksKt.treeMarks(((GitPanelState.Repo) state).getStatus(), ((GitPanelState.Repo) state).getProjectPath())
+                : Collections.emptyMap());
+    }
+
+    /** Git changed files on disk: the tree may have gained or lost some, and the open file may be one of them. */
+    private void reloadAfterGit() {
+        refreshProjectTree();
+        reloadOpenFile();
+    }
+
+    private void refreshProjectTree() {
+        if (isPickedFolderOpen()) {
+            DocumentFile rootDoc = DocumentFile.fromTreeUri(this, currentDirectoryUri);
+            if (rootDoc != null) DirectoryTreeController.setEnabledForDocumentFile(this, rootDoc);
+        } else {
+            DirectoryTreeController.setEnabled(this);
+        }
+    }
+
+    /**
+     * Shows the open file as it now is on disk, or closes it if it's gone. Git actions save first, so there are
+     * no unsaved edits to lose.
+     */
+    private void reloadOpenFile() {
+        if (currentFileUri == null && currentFileName == null) return;
+        String content;
+        try {
+            content = currentFileUri != null ? readUri(currentFileUri) : FilesController.getFilesInside(currentFileName, this);
+        } catch (Exception gone) {
+            // Saving it later would bring it back.
+            closeFileWithoutSaving();
+            return;
+        }
+        if (!content.equals(savedContent)) showFile(currentFileUri, currentFileName, content);
+    }
+
+    private void closeFileWithoutSaving() {
+        currentFileUri = null;
+        currentFileName = null;
+        savedContent = null;
+        updateEditorTab();
+        CodeEditorController.DisableCodeEditor(this);
     }
 
     public void gitInit() {
         git.init();
-    }
-
-    public void gitStatus() {
-        git.status();
-    }
-
-    public void gitAddAll() {
-        git.addAll();
-    }
-
-    public void gitCommit() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Git Commit");
-
-        final EditText input = new EditText(this);
-        input.setHint("Enter commit message");
-        builder.setView(input);
-
-        builder.setPositiveButton("Commit", (dialog, which) -> git.commit(input.getText().toString()));
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
     }
 
     public void gitPush() {
@@ -692,6 +741,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         onProjectChanged();
+        // A command may have run git, or changed files.
+        TerminalPanelHost.onCommandFinished(this, git::refresh);
         if (savedInstanceState != null && savedInstanceState.getBoolean("terminalShown")) {
             showTerminal();
         }
@@ -724,6 +775,8 @@ public class MainActivity extends AppCompatActivity {
         }
         sidePanel.setVisibility(panel != null ? View.VISIBLE : View.GONE);
         shownPanel = panel;
+        // The Git panel should show the editor's edits, as the terminal does.
+        if (panel != null && panel.getId() == R.id.githubBar) saveOpenFile(false, git::refresh);
     }
 
     private void setUpRightPanelTabs() {
@@ -784,8 +837,9 @@ public class MainActivity extends AppCompatActivity {
     private void onProjectChanged() {
         // Only a folder from the system picker has a path Termux could open.
         TerminalPanelHost.setProjectDirectory(this, isPickedFolderOpen() ? currentDirectoryUri : null);
-        GithubBar<?> githubBar = findViewById(R.id.githubBar);
-        githubBar.setProjectOpen(isProjectOpen());
+        // The old project's marks don't belong to the new one.
+        DirectoryTreeController.setMarks(this, Collections.emptyMap());
+        git.refresh();
     }
 
     protected void disableMainLayout(){

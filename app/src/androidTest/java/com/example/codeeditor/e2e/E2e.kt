@@ -1,7 +1,11 @@
 package com.example.codeeditor.e2e
 
 import android.app.Activity
+import android.view.View
 import android.webkit.WebView
+import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -15,6 +19,9 @@ import com.example.codeeditor.termux.ssh.HostKeyStore
 import com.example.codeeditor.termux.ssh.SshConfig
 import com.example.codeeditor.termux.ssh.SshTermuxConnection
 import kotlinx.coroutines.runBlocking
+import org.hamcrest.Matcher
+import org.hamcrest.Matchers.allOf
+import org.hamcrest.Matchers.endsWith
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -99,6 +106,10 @@ object E2e {
         if (json == "null") return null
         return JSONArray("[$json]").getString(0)
     }
+
+    /** The project tree's entry for [name]: the Git panel's rows show file names too. */
+    fun treeEntry(name: String): Matcher<View> =
+        allOf(withText(endsWith(name)), isDescendantOfA(withId(R.id.ExplorerScrollLayout)))
 
     /** Every test's first step: [grantAllFilesAccess] and [disableAnimations]. */
     fun prepareDevice() {
