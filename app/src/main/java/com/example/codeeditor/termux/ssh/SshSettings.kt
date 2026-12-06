@@ -262,6 +262,8 @@ private val setupSteps = listOf(
     "Print the user name to log in with:" to "whoami",
     "Allow a login: generate a key here and paste its setup command, or set a password:" to "passwd",
     "Optional, so the terminal can open projects under /storage/emulated/0:" to "termux-setup-storage",
+    "Optional, so git in the terminal accepts repositories there (their files belong to this app, not Termux):" to
+        "git config --global --add safe.directory '/storage/emulated/0/*'",
 )
 
 /** Collapsible phone setup steps. Opens by itself whenever [autoExpand] turns true. */
