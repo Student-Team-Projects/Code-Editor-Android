@@ -23,6 +23,12 @@ interface GitService {
     /** Deletes untracked files; refuses tracked ones. */
     suspend fun deleteUntracked(paths: List<String>)
 
+    /**
+        The file's content on [side], or null if it isn't there (e.g. a new file in HEAD). At most [limit] bytes
+        are read. Through Termux, the content passes as UTF-8 text, so binary files come back altered.
+     */
+    suspend fun readBlob(path: String, side: DiffSide, limit: Int): ByteArray?
+
     /** Commits with the repository's own identity if git has one configured, otherwise with [fallbackAuthor]. */
     suspend fun commit(message: String, fallbackAuthor: GitAuthor)
 
@@ -64,6 +70,9 @@ data class GitStatus(
 
 /** [oldPath] is set for renames. */
 data class FileChange(val path: String, val kind: ChangeKind, val oldPath: String? = null)
+
+/** Where a version of a file comes from: the last commit, the index (staged) or the working tree. */
+enum class DiffSide { HEAD, INDEX, WORKTREE }
 
 enum class ChangeKind { ADDED, MODIFIED, DELETED, RENAMED, UNTRACKED, CONFLICT }
 

@@ -6,12 +6,16 @@ import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.storage.file.FileBasedConfig
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.eclipse.jgit.transport.URIish
+import org.eclipse.jgit.treewalk.TreeWalk
 import org.eclipse.jgit.util.FS
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 /** Git through JGit, for folders the app can open as files: shared storage (with all-files access) and its own files. */
 class JGitService(private val projectDir: File, private val ceiling: File? = null) : GitService {
@@ -85,6 +89,33 @@ class JGitService(private val projectDir: File, private val ceiling: File? = nul
         }
     }
 
+    override suspend fun readBlob(path: String, side: DiffSide, limit: Int): ByteArray? = io("read") {
+        requireRepo().use { git ->
+            val repo = git.repository
+            when (side) {
+                DiffSide.WORKTREE -> File(repo.workTree, path).takeIf { it.isFile }?.inputStream()?.use { it.readUpTo(limit) }
+                DiffSide.INDEX -> repo.readDirCache().getEntry(path)?.objectId?.let { repo.readBlob(it, limit) }
+                DiffSide.HEAD -> {
+                    val tree = repo.resolve("HEAD^{tree}") ?: return@io null // no commit yet
+                    TreeWalk.forPath(repo, path, tree)?.use { repo.readBlob(it.getObjectId(0), limit) }
+                }
+            }
+        }
+    }
+
+    private fun Repository.readBlob(id: ObjectId, limit: Int) = open(id, Constants.OBJ_BLOB).openStream().use { it.readUpTo(limit) }
+
+    private fun InputStream.readUpTo(limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (out.size() < limit) {
+            val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+            if (n < 0) break
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     override suspend fun commit(message: String, fallbackAuthor: GitAuthor) = io<Unit>("commit") {
         requireRepo().use { git ->
             // Only the repository's own config: the app has no user-level git config, and tests mustn't see the developer's.
@@ -156,5 +187,6 @@ class JGitService(private val projectDir: File, private val ceiling: File? = nul
     companion object {
         const val NOT_A_REPO = "Not a Git repository. Use init first."
         private const val SHORT_ID = 7
+        private const val BUFFER_SIZE = 8192
     }
 }

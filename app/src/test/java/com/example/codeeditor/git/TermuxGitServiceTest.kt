@@ -111,6 +111,34 @@ class TermuxGitServiceTest {
     }
 
     @Test
+    fun readBlob_absentSidesAreNull() = runTest {
+        val (git, conn) = service { req, out ->
+            if (req.command.contains("HEAD:")) return@service ExecResult(3, null, false)
+            out.onOutput(OutputStream.STDOUT, "text")
+            ok()
+        }
+        assertEquals(null, git.readBlob("a b.c", DiffSide.HEAD, 10))
+        assertEquals("text", git.readBlob("a b.c", DiffSide.INDEX, 10)?.toString(Charsets.UTF_8))
+        assertTrue(conn.requests.first().command.startsWith("cd \"\$(git rev-parse --show-toplevel)\" && "))
+    }
+
+    @Test
+    fun readCommands() {
+        assertEquals(
+            "if git cat-file -e 'HEAD:a b.c' 2>/dev/null; then git cat-file blob 'HEAD:a b.c' | head -c 9; else exit 3; fi",
+            TermuxGitService.readCommand("a b.c", DiffSide.HEAD, 9)
+        )
+        assertEquals(
+            "if git cat-file -e ':x' 2>/dev/null; then git cat-file blob ':x' | head -c 9; else exit 3; fi",
+            TermuxGitService.readCommand("x", DiffSide.INDEX, 9)
+        )
+        assertEquals(
+            "if test -f 'x' 2>/dev/null; then cat -- 'x' | head -c 9; else exit 3; fi",
+            TermuxGitService.readCommand("x", DiffSide.WORKTREE, 9)
+        )
+    }
+
+    @Test
     fun commitFillsInOnlyAMissingIdentity() = runTest {
         val (git, conn) = service { req, out ->
             if (req.command.startsWith("printf")) out.onOutput(OutputStream.STDOUT, "Repo Owner\n\n")

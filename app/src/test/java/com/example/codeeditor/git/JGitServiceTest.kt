@@ -206,6 +206,34 @@ class JGitServiceTest {
     }
 
     @Test
+    fun readBlobFromEachSide() = runBlocking {
+        val (dir, git) = repo()
+        fun read(path: String, side: DiffSide, limit: Int = 100) = runBlocking { git.readBlob(path, side, limit)?.toString(Charsets.UTF_8) }
+        dir.write("a.txt", "head")
+        assertEquals("no HEAD yet", null, read("a.txt", DiffSide.HEAD))
+        git.addAll()
+        git.commit("first", author)
+        dir.write("a.txt", "index")
+        git.add(listOf("a.txt"))
+        dir.write("a.txt", "worktree")
+        dir.write("new.txt", "untracked")
+        dir.write("sub/b.txt", "in a folder")
+        git.add(listOf("sub/b.txt"))
+
+        assertEquals("head", read("a.txt", DiffSide.HEAD))
+        assertEquals("index", read("a.txt", DiffSide.INDEX))
+        assertEquals("worktree", read("a.txt", DiffSide.WORKTREE))
+        assertEquals("work", read("a.txt", DiffSide.WORKTREE, limit = 4))
+        assertEquals("in a folder", read("sub/b.txt", DiffSide.INDEX))
+        assertEquals(null, read("new.txt", DiffSide.INDEX))
+        assertEquals("untracked", read("new.txt", DiffSide.WORKTREE))
+
+        File(dir, "a.txt").delete()
+        assertEquals(null, read("a.txt", DiffSide.WORKTREE))
+        assertEquals("index", read("a.txt", DiffSide.INDEX))
+    }
+
+    @Test
     fun aProjectInsideARepositoryUsesIt_butNotPastTheCeiling() = runBlocking {
         val (dir, _) = repo()
         val sub = File(dir, "sub").apply { mkdirs() }

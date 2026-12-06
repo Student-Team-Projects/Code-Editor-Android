@@ -58,6 +58,12 @@ class TermuxGitService(private val projectPath: String, private val session: Ter
         run(inRoot("git --literal-pathspecs clean -f -q -- ${quote(paths)}"))
     }
 
+    override suspend fun readBlob(path: String, side: DiffSide, limit: Int): ByteArray? {
+        val result = exec(inRoot(readCommand(path, side, limit)))
+        if (result.exitCode == ABSENT_EXIT) return null
+        return result.requireSuccess().stdout.toByteArray()
+    }
+
     override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
         val identity = run("""printf '%s\n%s\n' "$(git config --get user.name)" "$(git config --get user.email)"""").lines()
         run(commitCommand(message, fallbackAuthor, hasName = identity[0].isNotEmpty(), hasEmail = identity[1].isNotEmpty()))
@@ -99,6 +105,17 @@ class TermuxGitService(private val projectPath: String, private val session: Ter
         private const val NOT_A_REPO_EXIT = 128
         private const val COMMAND_NOT_FOUND_EXIT = 127
         private const val TIMEOUT_SEC = 120L
+        private const val ABSENT_EXIT = 3
+
+        /** Prints at most [limit] bytes of the file on [side], or exits with [ABSENT_EXIT] if it isn't there. */
+        fun readCommand(path: String, side: DiffSide, limit: Int): String {
+            val (exists, read) = when (side) {
+                DiffSide.HEAD -> "git cat-file -e ${q("HEAD:$path")}" to "git cat-file blob ${q("HEAD:$path")}"
+                DiffSide.INDEX -> "git cat-file -e ${q(":$path")}" to "git cat-file blob ${q(":$path")}"
+                DiffSide.WORKTREE -> "test -f ${q(path)}" to "cat -- ${q(path)}"
+            }
+            return "if $exists 2>/dev/null; then $read | head -c $limit; else exit $ABSENT_EXIT; fi"
+        }
 
         /** `git commit` has no stdin here, so the message is an argument. Only a missing identity is filled in. */
         fun commitCommand(message: String, author: GitAuthor, hasName: Boolean, hasEmail: Boolean): String {

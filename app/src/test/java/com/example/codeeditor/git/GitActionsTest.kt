@@ -18,6 +18,7 @@ class GitActionsTest {
         override suspend fun unstage(paths: List<String>) { calls += "unstage $paths" }
         override suspend fun restore(paths: List<String>) { calls += "restore $paths" }
         override suspend fun deleteUntracked(paths: List<String>) { calls += "delete $paths" }
+        override suspend fun readBlob(path: String, side: DiffSide, limit: Int): ByteArray? = null
         override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
             calls += "commit $message by ${fallbackAuthor.name}"
         }
