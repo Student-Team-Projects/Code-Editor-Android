@@ -159,12 +159,7 @@ public class MainActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocument(),
             uri -> {
                 if (uri != null) {
-                    try {
-                        getContentResolver().takePersistableUriPermission(
-                                uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        );
-                    } catch (Exception ignored) {}
+                    keepUriPermission(uri);
                     openFileFromUri(uri);
                 }
             }
@@ -174,16 +169,26 @@ public class MainActivity extends AppCompatActivity {
             new ActivityResultContracts.OpenDocumentTree(),
             uri -> {
                 if (uri != null) {
-                    try {
-                        getContentResolver().takePersistableUriPermission(
-                                uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        );
-                    } catch (Exception ignored) {}
+                    keepUriPermission(uri);
                     openDirectoryFromUri(uri);
                 }
             }
     );
+
+    /**
+     * Keeps the picker's grant after the app restarts: the write grant too, or saving fails after
+     * "Continue project". Falls back to reading only when the provider didn't grant writing.
+     */
+    private void keepUriPermission(Uri uri) {
+        int readWrite = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        try {
+            getContentResolver().takePersistableUriPermission(uri, readWrite);
+        } catch (SecurityException noWriteGrant) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {}
+        }
+    }
 
     public void openFilePicker() {
         openDocumentLauncher.launch(new String[]{"*/*"});
