@@ -8,6 +8,8 @@ import androidx.test.runner.lifecycle.Stage
 import com.example.codeeditor.MainActivity
 import com.example.codeeditor.R
 import com.example.codeeditor.termux.ConnectionState
+import com.example.codeeditor.termux.ExecRequest
+import com.example.codeeditor.termux.OutputStream
 import com.example.codeeditor.termux.TermuxSession
 import com.example.codeeditor.termux.ssh.HostKeyStore
 import com.example.codeeditor.termux.ssh.SshConfig
@@ -132,6 +134,23 @@ object E2e {
         if (state !is ConnectionState.Connected) {
             val reason = (state as? ConnectionState.Failed)?.error?.message ?: state.toString()
             throw AssertionError("Can't connect to Termux ($reason). See docs/testing/running.md")
+        }
+    }
+
+    /** Runs [command] in Termux over the connection from [connectTermux]; fails unless it succeeds. Returns stdout. */
+    fun termux(command: String): String {
+        val connection = TermuxSession.shared.connection.value
+            ?: throw AssertionError("Call connectTermux() first")
+        val stdout = StringBuilder()
+        val stderr = StringBuilder()
+        val result = runBlocking {
+            connection.exec(ExecRequest(command)) { stream, text ->
+                synchronized(this@E2e) { (if (stream == OutputStream.STDOUT) stdout else stderr).append(text) }
+            }
+        }
+        synchronized(this) {
+            if (result.exitCode != 0) throw AssertionError("`$command` failed in Termux ($result): $stderr")
+            return stdout.toString()
         }
     }
 

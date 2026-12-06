@@ -26,14 +26,18 @@ Build with `./gradlew assembleDebug assembleDebugAndroidTest`, then only these n
 adb shell pkill -f com.mobilenext.mobilecli   # if mobile-mcp was used
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w -e annotation com.example.codeeditor.e2e.Smoke -e termuxPassword <password> \
-  com.example.codeeditor.test/androidx.test.runner.AndroidJUnitRunner
+adb push .e2e/termux.env /data/local/tmp/   # once; the password then stays on the device
+adb shell '. /data/local/tmp/termux.env && am instrument -w -e annotation com.example.codeeditor.e2e.Smoke \
+  -e termuxPassword "$TERMUX_PASSWORD" com.example.codeeditor.test/androidx.test.runner.AndroidJUnitRunner'
 ```
+
+Leave out `-e annotation …` to run every E2E test.
 
 ## Writing tests
 
 - Mark the quick, essential ones `@Smoke`; the smoke run must stay under 90 s.
-- Shared helpers are in `e2e/E2e.kt`; files the tests copy to the device are in `androidTest/assets/fixtures/`.
+- Shared helpers are in `e2e/`: `E2e.kt` (waiting, the editor, running commands in Termux), `FolderPicker.kt` (the system folder picker, in shared storage or Termux) and `TerminalScreen.kt` (the terminal tab).
+- Files the tests copy to the device are in `androidTest/assets/fixtures/`.
 - Compose parts need a `testTag` to be found (see `TerminalTestTags`).
 
 ## Troubleshooting

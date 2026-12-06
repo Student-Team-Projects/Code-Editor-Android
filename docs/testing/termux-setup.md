@@ -17,7 +17,7 @@ It takes a few minutes the first time (package downloads) and can be rerun safel
    - as Termux's own user (`su <uid>` with Termux's environment): `pkg install openssh clang make git`, `ListenAddress 127.0.0.1` in `sshd_config`, the test password, and `sshd` started from `~/.bashrc`;
    - relabels Termux's files: files created through `su` lack the app's SELinux categories, and Termux couldn't use them;
    - restarts Termux, so `sshd` runs inside the app as it would on a phone;
-   - gives Termux all-files access, so it can build projects in shared storage.
+   - gives Termux all-files access, so the terminal can enter projects in shared storage.
 4. Saves the emulator snapshot `e2e-ready`.
 
 ## Step by step (e.g. for a sandboxed agent)
@@ -39,5 +39,5 @@ adb emu avd snapshot save e2e-ready
 
 ## Notes
 
-- Shared storage is mounted `noexec`, so the test project's Makefile builds the binary in Termux's home.
+- The workflow test keeps its project in Termux's home: shared storage is mounted `noexec`, so a program built there couldn't run.
 - On a phone, set Termux up by hand as the app's Termux connection panel describes; the script targets the emulator only.
