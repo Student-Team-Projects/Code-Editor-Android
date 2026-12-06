@@ -20,6 +20,11 @@ public class DirectoryTreeController {
     private static final Map<String, Boolean> directoryColapsed = new HashMap<>();
     private static final Map<String, Long> lastClickTimes = new HashMap<>();
 
+    /** Git's own folder: thousands of object files that mustn't be edited by hand. */
+    public static boolean isShown(String name) {
+        return !".git".equals(name);
+    }
+
     private static int getThemeColor(Context context, int attrId) {
         TypedValue tv = new TypedValue();
         if (context.getTheme().resolveAttribute(attrId, tv, true)) {
@@ -88,7 +93,7 @@ public class DirectoryTreeController {
                     return f1.getName().compareToIgnoreCase(f2.getName());
                 });
                 for(File item: files){
-                    generateTreeButtons(item, depth + 1, mainScreen);
+                    if (isShown(item.getName())) generateTreeButtons(item, depth + 1, mainScreen);
                 }
             }
         }
@@ -142,7 +147,7 @@ public class DirectoryTreeController {
                     return f1.getName().compareToIgnoreCase(f2.getName());
                 });
                 for (DocumentFile item : files) {
-                    generateTreeFromDocumentFile(item, depth + 1, mainScreen);
+                    if (isShown(item.getName())) generateTreeFromDocumentFile(item, depth + 1, mainScreen);
                 }
             }
         }

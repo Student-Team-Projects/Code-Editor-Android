@@ -135,7 +135,7 @@ public class MainActivity extends AppCompatActivity {
         File[] children = dir.listFiles();
         if (children != null) {
             for (File child : children) {
-                if (child.isDirectory()) {
+                if (child.isDirectory() && DirectoryTreeController.isShown(child.getName())) {
                     collectLocalDirectories(child, indent + "   📁 ", list);
                 }
             }
@@ -149,7 +149,7 @@ public class MainActivity extends AppCompatActivity {
         DocumentFile[] children = doc.listFiles();
         if (children != null) {
             for (DocumentFile child : children) {
-                if (child.isDirectory()) {
+                if (child.isDirectory() && DirectoryTreeController.isShown(child.getName())) {
                     collectDocumentDirectories(child, indent + "   📁 ", list);
                 }
             }
