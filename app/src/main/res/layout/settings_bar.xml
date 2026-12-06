@@ -53,5 +53,40 @@
             app:layout_constraintStart_toEndOf="@+id/guidelineStart"
             app:layout_constraintTop_toBottomOf="@+id/btnSwitchTheme" />
 
+        <TextView
+            android:id="@+id/gitAuthorLabel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/git_author"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="16sp"
+            app:layout_constraintEnd_toStartOf="@+id/guidelineEnd"
+            app:layout_constraintStart_toEndOf="@+id/guidelineStart"
+            app:layout_constraintTop_toBottomOf="@+id/btnFileExplorer" />
+
+        <EditText
+            android:id="@+id/gitAuthorName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:autofillHints="name"
+            android:inputType="textPersonName"
+            android:textColor="?attr/colorOnSurface"
+            app:layout_constraintEnd_toStartOf="@+id/guidelineEnd"
+            app:layout_constraintStart_toEndOf="@+id/guidelineStart"
+            app:layout_constraintTop_toBottomOf="@+id/gitAuthorLabel" />
+
+        <EditText
+            android:id="@+id/gitAuthorEmail"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:autofillHints="emailAddress"
+            android:inputType="textEmailAddress"
+            android:textColor="?attr/colorOnSurface"
+            app:layout_constraintEnd_toStartOf="@+id/guidelineEnd"
+            app:layout_constraintStart_toEndOf="@+id/guidelineStart"
+            app:layout_constraintTop_toBottomOf="@+id/gitAuthorName" />
+
     </androidx.constraintlayout.widget.ConstraintLayout>
 </ScrollView>
