@@ -21,7 +21,5 @@
     <string name="no_file">No file</string>
     <string name="tab_terminal">Terminal</string>
 
-    <string name="git_author">Git commit author (when the repository has none)</string>
-    <string name="git_author_name_hint">Name (default: %1$s)</string>
-    <string name="git_author_email_hint">Email (default: %1$s)</string>
+    <string name="git_author">Git author, if the repository has none (empty: the greyed default)</string>
 </resources>

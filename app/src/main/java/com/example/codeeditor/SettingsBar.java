@@ -73,8 +73,8 @@ public class SettingsBar<T> extends MiddleBar<T> {
     private void setUpGitAuthor(Context context) {
         EditText name = findViewById(R.id.gitAuthorName);
         EditText email = findViewById(R.id.gitAuthorEmail);
-        name.setHint(context.getString(R.string.git_author_name_hint, GitAuthorPrefs.DEFAULT_NAME));
-        email.setHint(context.getString(R.string.git_author_email_hint, GitAuthorPrefs.DEFAULT_EMAIL));
+        name.setHint(GitAuthorPrefs.DEFAULT_NAME);
+        email.setHint(GitAuthorPrefs.DEFAULT_EMAIL);
         name.setText(GitAuthorPrefs.savedName(context));
         email.setText(GitAuthorPrefs.savedEmail(context));
         TextWatcher save = new TextWatcher() {
