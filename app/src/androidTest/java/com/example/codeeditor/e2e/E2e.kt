@@ -104,7 +104,7 @@ object E2e {
      */
     fun grantAllFilesAccess() {
         val pkg = instrumentation.targetContext.packageName
-        instrumentation.uiAutomation.executeShellCommand("appops set $pkg MANAGE_EXTERNAL_STORAGE allow").close()
+        shell("appops set $pkg MANAGE_EXTERNAL_STORAGE allow")
         waitUntil("all-files access granted") { android.os.Environment.isExternalStorageManager() }
     }
 
@@ -121,15 +121,31 @@ object E2e {
     fun connectTermux() {
         val session = TermuxSession.shared
         if (session.state.value is ConnectionState.Connected) return
-        val config = SshConfig(username = argument("termuxUser"), password = argument("termuxPassword"))
-        val connection = SshTermuxConnection(config, HostKeyStore(instrumentation.targetContext))
+        val user = InstrumentationRegistry.getArguments().getString("termuxUser") ?: termuxUser()
+        val config = SshConfig(username = user, password = argument("termuxPassword"))
+        val hostKeys = HostKeyStore(instrumentation.targetContext)
+        // Rerunning scripts/e2e-setup.sh gives sshd new host keys; checking them isn't this test's job.
+        hostKeys.reset(config.host, config.port)
+        val connection = SshTermuxConnection(config, hostKeys)
         runBlocking { session.connect(connection).join() }
         val state = connection.state.value
         if (state !is ConnectionState.Connected) {
             val reason = (state as? ConnectionState.Failed)?.error?.message ?: state.toString()
-            throw AssertionError("Can't connect to Termux ($reason): is sshd running? See docs/testing/termux-setup.md")
+            throw AssertionError("Can't connect to Termux ($reason). See docs/testing/running.md")
         }
     }
+
+    /** Termux's Linux user, e.g. `u0_a192`, from its app uid. */
+    private fun termuxUser(): String {
+        val line = shell("pm list packages -U com.termux")
+        val uid = Regex("""uid:(\d+)""").find(line)?.groupValues?.get(1)?.toInt()
+            ?: throw AssertionError("Termux isn't installed: see docs/testing/termux-setup.md")
+        return "u0_a${uid % 100_000 - 10_000}"
+    }
+
+    private fun shell(command: String): String =
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
 
     private const val POLL_MS = 100L
 }

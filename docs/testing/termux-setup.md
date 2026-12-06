@@ -10,17 +10,32 @@ It takes a few minutes the first time (package downloads) and can be rerun safel
 
 ## What it does
 
-1. `adb root`, after checking that the image allows it.
-2. Installs Termux (pinned release from GitHub, checksum verified) and launches it once for its bootstrap. `TERMUX_APK=path` uses a local APK instead.
-3. As Termux's own user (`su <uid>` with Termux's environment): `pkg install openssh clang make git`, `ListenAddress 127.0.0.1` in `sshd_config`, a random test password, and `sshd` started from `~/.bashrc`.
-4. Relabels Termux's files: files created through `su` lack the app's SELinux categories, and Termux couldn't use them.
-5. Restarts Termux, so `sshd` runs inside the app as it would on a phone.
-6. Gives Termux all-files access, so it can build projects in shared storage.
-7. Saves the emulator snapshot `e2e-ready`.
+1. `scripts/e2e/prepare.sh` (host): downloads the pinned Termux release to `.e2e/termux.apk` (checksum verified) and writes a random test password to `.e2e/termux.env`. Both are git-ignored.
+2. `adb root`, then installs Termux.
+3. `scripts/e2e/device-setup.sh` (on the device, as root):
+   - launches Termux once for its bootstrap;
+   - as Termux's own user (`su <uid>` with Termux's environment): `pkg install openssh clang make git`, `ListenAddress 127.0.0.1` in `sshd_config`, the test password, and `sshd` started from `~/.bashrc`;
+   - relabels Termux's files: files created through `su` lack the app's SELinux categories, and Termux couldn't use them;
+   - restarts Termux, so `sshd` runs inside the app as it would on a phone;
+   - gives Termux all-files access, so it can build projects in shared storage.
+4. Saves the emulator snapshot `e2e-ready`.
+
+## Step by step (e.g. for a sandboxed agent)
+
+The same steps, where only the `adb` commands need to reach the emulator:
+
+```bash
+scripts/e2e/prepare.sh                      # needs github.com
+adb root
+adb install -g .e2e/termux.apk              # skip if Termux is installed
+adb push scripts/e2e/device-setup.sh .e2e/termux.env /data/local/tmp/
+adb shell sh /data/local/tmp/device-setup.sh
+adb emu avd snapshot save e2e-ready
+```
 
 ## The password
 
-The script writes the Termux user and password to `.e2e/termux.env` (git-ignored), and `scripts/test-all.sh` passes them to the tests as instrumentation arguments (`termuxUser`, `termuxPassword`). The password exists only in this AVD. A rerun keeps it; delete the file to get a new one.
+`scripts/test-all.sh` passes the password to the tests as the instrumentation argument `termuxPassword`; the tests find Termux's user themselves. The password exists only in this AVD. A rerun keeps it; delete `.e2e/termux.env` to get a new one.
 
 ## Notes
 

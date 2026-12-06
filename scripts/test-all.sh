@@ -28,5 +28,4 @@ adb shell pkill -f com.mobilenext.mobilecli >/dev/null 2>&1 || true
 
 timed "JVM unit tests" ./gradlew -q testDebugUnitTest
 timed "E2E tests" ./gradlew -q connectedDebugAndroidTest "${filter[@]}" \
-    -Pandroid.testInstrumentationRunnerArguments.termuxUser="$TERMUX_USER" \
     -Pandroid.testInstrumentationRunnerArguments.termuxPassword="$TERMUX_PASSWORD"
