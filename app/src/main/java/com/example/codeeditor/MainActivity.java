@@ -786,6 +786,8 @@ public class MainActivity extends AppCompatActivity {
         }
         sidePanel.setVisibility(panel != null ? View.VISIBLE : View.GONE);
         shownPanel = panel;
+        // Typing should go on in the editor; a panel's text field takes focus when it's tapped.
+        if (!terminalShown) codeView.requestFocus();
         // The Git panel should show the editor's edits, as the terminal does.
         if (panel != null && panel.getId() == R.id.githubBar) saveOpenFile(false, git::refresh);
     }
@@ -829,6 +831,7 @@ public class MainActivity extends AppCompatActivity {
                 + JSONObject.quote(shownDiff.getExtension()) + ", "
                 + (message != null ? JSONObject.quote(message) : "null") + ");", null);
         diffSelected = true;
+        codeView.requestFocus();
         diffTab.setSelected(true);
         editorTab.setSelected(false);
         terminalTab.setSelected(false);
@@ -921,6 +924,8 @@ public class MainActivity extends AppCompatActivity {
         hideTerminal();
         hideDiff();
         codeView.setVisibility(View.VISIBLE);
+        // Hiding it for the terminal took its focus.
+        codeView.requestFocus();
         editorTab.setSelected(true);
     }
 
