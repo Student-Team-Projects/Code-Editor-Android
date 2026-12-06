@@ -35,7 +35,7 @@ class TerminalFollowsProjectTest {
 
     @Before
     fun setUp() {
-        E2e.grantAllFilesAccess()
+        E2e.prepareDevice()
         E2e.connectTermux()
         check(sharedDir.mkdirs()) { "Can't create $sharedDir" }
         E2e.termux("mkdir ${q(termuxPath)} && echo old > ${q("$termuxPath/notes.txt")}")

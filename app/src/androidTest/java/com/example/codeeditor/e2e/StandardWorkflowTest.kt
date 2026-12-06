@@ -45,7 +45,7 @@ class StandardWorkflowTest {
 
     @Before
     fun setUp() {
-        E2e.grantAllFilesAccess()
+        E2e.prepareDevice()
         E2e.connectTermux()
         // The picker's own "New folder" is flaky and isn't the app's code; picking the folder is.
         E2e.termux("mkdir ${q(projectPath)}")

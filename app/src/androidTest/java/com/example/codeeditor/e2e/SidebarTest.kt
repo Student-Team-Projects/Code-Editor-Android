@@ -31,7 +31,7 @@ class SidebarTest {
     )
 
     @Before
-    fun setUp() = E2e.grantAllFilesAccess()
+    fun setUp() = E2e.prepareDevice()
 
     @After
     fun tearDown() = E2e.finishAll()

@@ -22,7 +22,7 @@ object FolderPicker {
         click(inList(folder))
         click(By.text(Pattern.compile("(?i)use this folder")))
         click(By.text(Pattern.compile("(?i)allow")))
-        // Taps while its window is still closing get lost.
+        // Our next tap would go to whatever is still on screen.
         check(device.wait(Until.gone(By.pkg(PICKER)), TIMEOUT_MS)) { "The folder picker didn't close" }
     }
 

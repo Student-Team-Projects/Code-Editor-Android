@@ -36,6 +36,7 @@ Leave out `-e annotation …` to run every E2E test.
 ## Writing tests
 
 - Mark the quick, essential ones `@Smoke`; the smoke run must stay under 90 s.
+- Start with `E2e.prepareDevice()`: it grants all-files access and turns animations off. Taps on the app while another app's window fades out over it (e.g. the folder picker closing) are dropped as untrusted.
 - Shared helpers are in `e2e/`: `E2e.kt` (waiting, the editor, running commands in Termux), `FolderPicker.kt` (the system folder picker, in shared storage or Termux) and `TerminalScreen.kt` (the terminal tab).
 - Files the tests copy to the device are in `androidTest/assets/fixtures/`.
 - Compose parts need a `testTag` to be found (see `TerminalTestTags`).

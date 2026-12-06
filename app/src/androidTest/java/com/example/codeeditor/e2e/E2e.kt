@@ -100,6 +100,12 @@ object E2e {
         return JSONArray("[$json]").getString(0)
     }
 
+    /** Every test's first step: [grantAllFilesAccess] and [disableAnimations]. */
+    fun prepareDevice() {
+        grantAllFilesAccess()
+        disableAnimations()
+    }
+
     /**
         Grants the app all-files access, as a user would in Settings. Without it the main screen opens Settings,
         and installing the app (e.g. by connectedAndroidTest) resets it.
@@ -108,6 +114,16 @@ object E2e {
         val pkg = instrumentation.targetContext.packageName
         shell("appops set $pkg MANAGE_EXTERNAL_STORAGE allow")
         waitUntil("all-files access granted") { android.os.Environment.isExternalStorageManager() }
+    }
+
+    /**
+        While another app's window fades out over ours (e.g. the folder picker closing), Android drops taps on our
+        window as untrusted ("occlusion" in logcat), so Espresso's clicks get lost. Persists on the test emulator.
+     */
+    private fun disableAnimations() {
+        for (scale in listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")) {
+            shell("settings put global $scale 0")
+        }
     }
 
     /** A file from `androidTest/assets/fixtures`. */
