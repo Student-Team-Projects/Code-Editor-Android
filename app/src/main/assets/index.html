@@ -299,9 +299,14 @@
     function loadMonaco() {
         const vsPath = 'monaco/min/vs';
 
+        // Monaco computes diffs (and word suggestions) in a web worker. Pages from file:// can't start one from a
+        // file, so a data: worker loads Monaco's own worker script, which the WebView's file access allows.
         window.MonacoEnvironment = {
             getWorkerUrl: function () {
-                return 'data:text/javascript;charset=utf-8,';
+                const base = new URL('monaco/min/', location.href).href;
+                const source = "self.MonacoEnvironment = { baseUrl: '" + base + "' };" +
+                    "importScripts('" + base + "vs/base/worker/workerMain.js');";
+                return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source);
             }
         };
 
@@ -463,10 +468,15 @@
         if (!shown && window.editor) window.editor.layout();
     }
 
-    /** For tests: the texts the diff compares, or null when none is shown. */
+    /** For tests: the texts the diff compares and how many changed regions it found, or null when none is shown. */
     function diffTexts() {
         if (diffModels.length !== 2) return null;
-        return { original: diffModels[0].getValue(), modified: diffModels[1].getValue() };
+        const changes = diffEditor ? diffEditor.getLineChanges() : null;
+        return {
+            original: diffModels[0].getValue(),
+            modified: diffModels[1].getValue(),
+            changes: changes ? changes.length : -1,
+        };
     }
 
     function editorUndo() {

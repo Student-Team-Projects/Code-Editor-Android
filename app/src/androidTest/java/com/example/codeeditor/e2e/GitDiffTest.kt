@@ -73,6 +73,8 @@ class GitDiffTest {
 
         onView(withId(R.id.diff_tab)).check(matches(allOf(isDisplayed(), withText("main.cpp (changes)"))))
         E2e.waitUntil("the diff of the saved edit") { diffTexts(main) == Pair(ORIGINAL, EDITED) }
+        // Monaco computes the changes in a web worker: without one, both sides show but nothing is highlighted.
+        E2e.waitUntil("the changed line highlighted") { changeCount(main) == 1 }
 
         // Read-only: typing changes neither side.
         E2e.evalEditor(main, "diffEditor.getModifiedEditor().trigger('keyboard', 'type', { text: 'x' }); diffEditor.getOriginalEditor().trigger('keyboard', 'type', { text: 'x' }); true")
@@ -91,6 +93,13 @@ class GitDiffTest {
         val json = E2e.evalEditor(main, "JSON.stringify(diffTexts())") ?: return null
         val texts = JSONObject(JSONArray("[$json]").getString(0).takeIf { it != "null" } ?: return null)
         return Pair(texts.getString("original"), texts.getString("modified"))
+    }
+
+    /** How many changed regions the diff found; -1 until it has computed them. */
+    private fun changeCount(main: MainActivity): Int {
+        val json = E2e.evalEditor(main, "JSON.stringify(diffTexts())") ?: return -1
+        val texts = JSONArray("[$json]").getString(0).takeIf { it != "null" } ?: return -1
+        return JSONObject(texts).getInt("changes")
     }
 
     private companion object {
