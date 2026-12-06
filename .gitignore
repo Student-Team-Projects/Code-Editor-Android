@@ -64,3 +64,6 @@ libs/x86_64/
 
 # Cursor
 .cursor/
+
+# E2E credentials written by scripts/e2e-setup.sh
+/.e2e/

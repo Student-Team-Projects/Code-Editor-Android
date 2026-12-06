@@ -1,0 +1,135 @@
+package com.example.codeeditor.e2e
+
+import android.app.Activity
+import android.webkit.WebView
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.example.codeeditor.MainActivity
+import com.example.codeeditor.R
+import com.example.codeeditor.termux.ConnectionState
+import com.example.codeeditor.termux.TermuxSession
+import com.example.codeeditor.termux.ssh.HostKeyStore
+import com.example.codeeditor.termux.ssh.SshConfig
+import com.example.codeeditor.termux.ssh.SshTermuxConnection
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Helpers shared by the E2E tests. */
+object E2e {
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+
+    /** Polls [condition] until it holds; fails with [what] after [timeoutMs]. */
+    fun waitUntil(what: String, timeoutMs: Long = 10_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (runCatching(condition).getOrDefault(false)) return
+            Thread.sleep(POLL_MS)
+        }
+        throw AssertionError("Timed out after $timeoutMs ms waiting for: $what")
+    }
+
+    fun <T> onMainSync(block: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(block) }
+        return result!!.getOrThrow()
+    }
+
+    /** The resumed activity of type [type], waiting for it to appear. */
+    fun <T : Activity> resumed(type: Class<T>, timeoutMs: Long = 10_000): T {
+        var found: T? = null
+        waitUntil("${type.simpleName} resumed", timeoutMs) {
+            found = onMainSync {
+                ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance(type)
+                    .firstOrNull()
+            }
+            found != null
+        }
+        return found!!
+    }
+
+    /** Finishes every activity still open and waits until they're destroyed. */
+    fun finishAll() {
+        onMainSync {
+            val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+            listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED, Stage.CREATED, Stage.STARTED)
+                .flatMap { monitor.getActivitiesInStage(it) }
+                .forEach { it.finish() }
+        }
+        waitUntil("all activities destroyed") {
+            onMainSync {
+                val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+                listOf(Stage.RESUMED, Stage.PAUSED, Stage.STOPPED, Stage.CREATED, Stage.STARTED)
+                    .all { monitor.getActivitiesInStage(it).isEmpty() }
+            }
+        }
+    }
+
+    /** Runs [script] in the Monaco editor's WebView and returns the JSON-encoded result. */
+    fun evalEditor(activity: MainActivity, script: String, timeoutMs: Long = 5_000): String? {
+        val latch = CountDownLatch(1)
+        var result: String? = null
+        onMainSync {
+            activity.findViewById<WebView>(R.id.codeView).evaluateJavascript(script) {
+                result = it
+                latch.countDown()
+            }
+        }
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        return result
+    }
+
+    fun waitForEditor(activity: MainActivity) =
+        waitUntil("the editor loaded", 20_000) { evalEditor(activity, "!!window.editor") == "true" }
+
+    fun setEditorText(activity: MainActivity, text: String) {
+        evalEditor(activity, "window.editor.setValue(${JSONObject.quote(text)}); true")
+        waitUntil("the editor shows the new text") { editorText(activity) == text }
+    }
+
+    fun editorText(activity: MainActivity): String? {
+        val json = evalEditor(activity, "window.editor ? window.editor.getValue() : null") ?: return null
+        if (json == "null") return null
+        return JSONArray("[$json]").getString(0)
+    }
+
+    /**
+        Grants the app all-files access, as a user would in Settings. Without it the main screen opens Settings,
+        and installing the app (e.g. by connectedAndroidTest) resets it.
+     */
+    fun grantAllFilesAccess() {
+        val pkg = instrumentation.targetContext.packageName
+        instrumentation.uiAutomation.executeShellCommand("appops set $pkg MANAGE_EXTERNAL_STORAGE allow").close()
+        waitUntil("all-files access granted") { android.os.Environment.isExternalStorageManager() }
+    }
+
+    /** A file from `androidTest/assets/fixtures`. */
+    fun fixture(path: String): String =
+        instrumentation.context.assets.open("fixtures/$path").bufferedReader().use { it.readText() }
+
+    /** An instrumentation argument (`-e name value`); fails with a hint if it's missing. */
+    fun argument(name: String): String =
+        InstrumentationRegistry.getArguments().getString(name)
+            ?: throw AssertionError("Missing instrumentation argument $name: run scripts/test-all.sh, see docs/testing")
+
+    /** Connects the app's shared Termux session with the credentials from scripts/e2e-setup.sh. */
+    fun connectTermux() {
+        val session = TermuxSession.shared
+        if (session.state.value is ConnectionState.Connected) return
+        val config = SshConfig(username = argument("termuxUser"), password = argument("termuxPassword"))
+        val connection = SshTermuxConnection(config, HostKeyStore(instrumentation.targetContext))
+        runBlocking { session.connect(connection).join() }
+        val state = connection.state.value
+        if (state !is ConnectionState.Connected) {
+            val reason = (state as? ConnectionState.Failed)?.error?.message ?: state.toString()
+            throw AssertionError("Can't connect to Termux ($reason): is sshd running? See docs/testing/termux-setup.md")
+        }
+    }
+
+    private const val POLL_MS = 100L
+}

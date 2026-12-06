@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -165,6 +166,7 @@ private fun InputRow(vm: TerminalVM, prompt: String, running: Boolean) {
             keyboardActions = KeyboardActions(onSend = { vm.submit() }),
             modifier = Modifier
                 .weight(1f)
+                .testTag(TerminalTestTags.INPUT)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {
@@ -183,10 +185,11 @@ private fun InputRow(vm: TerminalVM, prompt: String, running: Boolean) {
         if (running) {
             FilledIconButton(
                 onClick = vm::stop,
+                modifier = Modifier.testTag(TerminalTestTags.STOP),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error)
             ) { Icon(Icons.Filled.Close, contentDescription = "Stop") }
         } else {
-            FilledIconButton(onClick = vm::submit) { Icon(Icons.Filled.Send, contentDescription = "Run") }
+            FilledIconButton(onClick = vm::submit, modifier = Modifier.testTag(TerminalTestTags.RUN)) { Icon(Icons.Filled.Send, contentDescription = "Run") }
         }
     }
 }
@@ -222,9 +225,23 @@ private fun Transcript(output: List<OutputChunk>, truncated: Boolean) {
     }
     Box(modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(8.dp)) {
         SelectionContainer {
-            Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = colors.onBackground)
+            Text(
+                text,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                color = colors.onBackground,
+                modifier = Modifier.testTag(TerminalTestTags.TRANSCRIPT)
+            )
         }
     }
 }
 
 private const val FOLLOW_SLACK_PX = 48
+
+/** Lets instrumented tests find the terminal's parts. */
+object TerminalTestTags {
+    const val INPUT = "terminalInput"
+    const val RUN = "terminalRun"
+    const val STOP = "terminalStop"
+    const val TRANSCRIPT = "terminalTranscript"
+}
