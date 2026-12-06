@@ -50,7 +50,7 @@ class GitSharedStorageTest {
     fun tearDown() {
         E2e.finishAll()
         dir.deleteRecursively()
-        GitAuthorPrefs.save(context, "", "")
+        GitAuthorPrefs.clear(context)
     }
 
     @Test

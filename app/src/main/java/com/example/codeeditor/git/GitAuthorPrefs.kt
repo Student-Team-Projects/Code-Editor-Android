@@ -29,5 +29,11 @@ object GitAuthorPrefs {
         prefs(context).edit().putString(NAME, name.trim()).putString(EMAIL, email.trim()).apply()
     }
 
+    /** Forgets the saved author, writing synchronously: a test's process may end right after. */
+    @JvmStatic
+    fun clear(context: Context) {
+        prefs(context).edit().clear().commit()
+    }
+
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 }
