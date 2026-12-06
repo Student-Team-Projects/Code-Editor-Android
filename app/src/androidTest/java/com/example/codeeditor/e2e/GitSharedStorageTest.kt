@@ -41,7 +41,7 @@ class GitSharedStorageTest {
 
     @Before
     fun setUp() {
-        E2e.grantAllFilesAccess()
+        E2e.prepareDevice()
         check(dir.mkdirs()) { "Can't create $dir" }
         File(dir, "main.cpp").writeText("int main() {}\n")
     }

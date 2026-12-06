@@ -110,7 +110,7 @@ object E2e {
         Grants the app all-files access, as a user would in Settings. Without it the main screen opens Settings,
         and installing the app (e.g. by connectedAndroidTest) resets it.
      */
-    fun grantAllFilesAccess() {
+    private fun grantAllFilesAccess() {
         val pkg = instrumentation.targetContext.packageName
         shell("appops set $pkg MANAGE_EXTERNAL_STORAGE allow")
         waitUntil("all-files access granted") { android.os.Environment.isExternalStorageManager() }
