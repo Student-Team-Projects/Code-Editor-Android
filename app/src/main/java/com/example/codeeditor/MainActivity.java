@@ -1,7 +1,6 @@
 package com.example.codeeditor;
 
 import android.Manifest;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
@@ -16,8 +15,6 @@ import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.ContextThemeWrapper;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -25,14 +22,14 @@ import android.webkit.MimeTypeMap;
 import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
@@ -56,14 +53,19 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
 public class MainActivity extends AppCompatActivity {
 
-    private ImageButton hamburgerMenu;
     private WebView codeView;
-    private ImageButton terminalToggle;
+    private View sidePanel;
+    /** Sidebar icon → the panel it shows. */
+    private final LinkedHashMap<View, View> panelsByIcon = new LinkedHashMap<>();
+    private View shownPanel; // null while the side panel is collapsed
+    private TextView editorTab;
+    private TextView terminalTab;
     private View terminalView; // created on first show
     private boolean terminalShown = false;
     private HashMap<Object, Boolean> canBeEnabled;
@@ -227,6 +229,7 @@ public class MainActivity extends AppCompatActivity {
         currentFileUri = uri;
         currentFileName = name;
         savedContent = content;
+        updateEditorTab();
         CodeEditorController.EnableCodeEditor(this);
         CodeEditorController.setCode(content, this);
     }
@@ -612,6 +615,7 @@ public class MainActivity extends AppCompatActivity {
         outState.putString("currentProjectPath", currentProjectPath);
         outState.putString("currentFileName", currentFileName);
         outState.putBoolean("terminalShown", terminalShown);
+        outState.putInt("shownPanel", shownPanel != null ? shownPanel.getId() : View.NO_ID);
         if (currentDirectoryUri != null) {
             outState.putString("currentDirectoryUri", currentDirectoryUri.toString());
         }
@@ -636,72 +640,8 @@ public class MainActivity extends AppCompatActivity {
         codeView = CodeEditorController.setupCodeEditor(this);
 
         SshProfile.installAsDefault(this);
-        terminalToggle = findViewById(R.id.terminal_toggle);
-        terminalToggle.setOnClickListener(v -> {
-            if (terminalShown) showEditor();
-            else showTerminal();
-        });
-
-        ImageButton termuxToggle = findViewById(R.id.termux_toggle);
-        View termuxBar = findViewById(R.id.termuxBar);
-        ImageButton fileToggle = findViewById(R.id.file_toggle);
-        View fileBar = findViewById(R.id.fileBar);
-        ImageButton githubToggle = findViewById(R.id.github_toggle);
-        View githubBar = findViewById(R.id.githubBar);
-        ImageButton settingsToggle = findViewById(R.id.settings_toggle);
-        View settingsBar = findViewById(R.id.settingsBar);
-
-        if (termuxToggle != null && termuxBar != null) {
-            termuxToggle.setOnClickListener(v -> {
-                if (termuxBar.getVisibility() == View.VISIBLE) {
-                    termuxBar.setVisibility(View.GONE);
-                } else {
-                    if (fileBar != null) fileBar.setVisibility(View.GONE);
-                    if (githubBar != null) githubBar.setVisibility(View.GONE);
-                    if (settingsBar != null) settingsBar.setVisibility(View.GONE);
-                    termuxBar.setVisibility(View.VISIBLE);
-                }
-            });
-        }
-
-        if (fileToggle != null && fileBar != null) {
-            fileToggle.setOnClickListener(v -> {
-                if (fileBar.getVisibility() == View.VISIBLE) {
-                    fileBar.setVisibility(View.GONE);
-                } else {
-                    if (termuxBar != null) termuxBar.setVisibility(View.GONE);
-                    if (githubBar != null) githubBar.setVisibility(View.GONE);
-                    if (settingsBar != null) settingsBar.setVisibility(View.GONE);
-                    fileBar.setVisibility(View.VISIBLE);
-                }
-            });
-        }
-
-        if (githubToggle != null && githubBar != null) {
-            githubToggle.setOnClickListener(v -> {
-                if (githubBar.getVisibility() == View.VISIBLE) {
-                    githubBar.setVisibility(View.GONE);
-                } else {
-                    if (termuxBar != null) termuxBar.setVisibility(View.GONE);
-                    if (fileBar != null) fileBar.setVisibility(View.GONE);
-                    if (settingsBar != null) settingsBar.setVisibility(View.GONE);
-                    githubBar.setVisibility(View.VISIBLE);
-                }
-            });
-        }
-
-        if (settingsToggle != null && settingsBar != null) {
-            settingsToggle.setOnClickListener(v -> {
-                if (settingsBar.getVisibility() == View.VISIBLE) {
-                    settingsBar.setVisibility(View.GONE);
-                } else {
-                    if (termuxBar != null) termuxBar.setVisibility(View.GONE);
-                    if (fileBar != null) fileBar.setVisibility(View.GONE);
-                    if (githubBar != null) githubBar.setVisibility(View.GONE);
-                    settingsBar.setVisibility(View.VISIBLE);
-                }
-            });
-        }
+        setUpSidebar(savedInstanceState);
+        setUpRightPanelTabs();
 
         CodeEditorController.DisableCodeEditor(this);
 
@@ -714,92 +654,9 @@ public class MainActivity extends AppCompatActivity {
         GitCloneController.setDisabled(this);
         GitCloneController.gitCloneInitialization(this);
 
-        hamburgerMenu = findViewById(R.id.hamburger_menu);
-        hamburgerMenu.setOnClickListener(v -> {
-            Context wrapper = new ContextThemeWrapper(MainActivity.this, R.style.CustomPopupMenu);
-            PopupMenu popup = new PopupMenu(wrapper, v);
-            popup.getMenuInflater().inflate(R.menu.menu_main, popup.getMenu());
-
-            if (getCurrentFileName() == null) {
-                MenuItem saveItem = popup.getMenu().findItem(R.id.action_save_file);
-                if (saveItem != null) saveItem.setEnabled(false);
-                MenuItem closeItem = popup.getMenu().findItem(R.id.action_close_file);
-                if (closeItem != null) closeItem.setEnabled(false);
-            }
-
-            popup.setOnMenuItemClickListener(item -> {
-                int id = item.getItemId();
-                if (id == R.id.action_open_file) {
-                    openFilePicker();
-                    return true;
-                } else if (id == R.id.action_new_file) {
-                    disableMainLayout();
-                    NewFileController.setEnabled(MainActivity.this);
-                    return true;
-                } else if (id == R.id.action_open_project) {
-                    openDirectoryPicker();
-                    return true;
-                } else if (id == R.id.action_save_file) {
-                    saveOpenFile(true);
-                    return true;
-                } else if (id == R.id.action_close_file) {
-                    if (getCurrentFileName() != null) {
-                        try {
-                            setCurrentFileName(null);
-                        } catch (Exception ignored) {}
-                    }
-                    return true;
-                } else if (id == R.id.action_close_project) {
-                    try {
-                        setCurrentProjectPath(null);
-                    } catch (Exception ignored) {}
-                    return true;
-                } else if (id == R.id.action_git_init) {
-                    gitInit();
-                    return true;
-                } else if (id == R.id.action_git_add_all) {
-                    gitAddAll();
-                    return true;
-                } else if (id == R.id.action_git_status) {
-                    gitStatus();
-                    return true;
-                } else if (id == R.id.action_git_commit) {
-                    gitCommit();
-                    return true;
-                } else if (id == R.id.action_git_push) {
-                    gitPush();
-                    return true;
-                } else if (id == R.id.action_git_add_remote) {
-                    gitAddRemote();
-                    return true;
-                } else if (id == R.id.action_clone) {
-                    disableMainLayout();
-                    GitCloneController.setEnabled(MainActivity.this);
-                    return true;
-                } else if (id == R.id.action_toggle_theme) {
-                    String newTheme = ThemeManager.INSTANCE.toggleTheme(MainActivity.this);
-                    boolean isDark = ThemeManager.INSTANCE.isDark(newTheme);
-                    if (codeView != null) {
-                        String js = "if (window.editor) { monaco.editor.setTheme('" + (isDark ? "vs-dark" : "vs") + "'); }";
-                        codeView.evaluateJavascript(js, null);
-                    }
-                    updateThemeColors();
-                    return true;
-                } else if (id == R.id.action_termux_connection) {
-                    openTermuxConnection();
-                    return true;
-                } else if (id == R.id.action_file_explorer) {
-                    Intent intent = new Intent(MainActivity.this, InternalStorageActivity.class);
-                    startActivity(intent);
-                    return true;
-                }
-                return false;
-            });
-            popup.show();
-        });
-
         currentFileName = null;
         currentProjectPath = "";
+        updateEditorTab();
         FilesController.createProjectsDirectory(this);
 
         boolean resumeSession = getIntent().getBooleanExtra("resume_session", false);
@@ -865,6 +722,52 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void setUpSidebar(@Nullable Bundle savedInstanceState) {
+        sidePanel = findViewById(R.id.SidePanel);
+        panelsByIcon.put(findViewById(R.id.explorer_toggle), findViewById(R.id.ExplorerLayout));
+        panelsByIcon.put(findViewById(R.id.termux_toggle), findViewById(R.id.termuxBar));
+        panelsByIcon.put(findViewById(R.id.file_toggle), findViewById(R.id.fileBar));
+        panelsByIcon.put(findViewById(R.id.github_toggle), findViewById(R.id.githubBar));
+        panelsByIcon.put(findViewById(R.id.settings_toggle), findViewById(R.id.settingsBar));
+        for (View icon : panelsByIcon.keySet()) {
+            View panel = panelsByIcon.get(icon);
+            icon.setOnClickListener(v -> showPanel(panel == shownPanel ? null : panel));
+        }
+
+        int savedPanelId = savedInstanceState != null
+                ? savedInstanceState.getInt("shownPanel", R.id.ExplorerLayout)
+                : R.id.ExplorerLayout;
+        showPanel(savedPanelId == View.NO_ID ? null : findViewById(savedPanelId));
+    }
+
+    /** Shows only {@code panel} in the side panel, or collapses the side panel when it's null. */
+    public void showPanel(@Nullable View panel) {
+        for (View icon : panelsByIcon.keySet()) {
+            View each = panelsByIcon.get(icon);
+            each.setVisibility(each == panel ? View.VISIBLE : View.GONE);
+            icon.setSelected(each == panel);
+        }
+        sidePanel.setVisibility(panel != null ? View.VISIBLE : View.GONE);
+        shownPanel = panel;
+    }
+
+    private void setUpRightPanelTabs() {
+        editorTab = findViewById(R.id.editor_tab);
+        terminalTab = findViewById(R.id.terminal_tab);
+        editorTab.setOnClickListener(v -> showEditor());
+        terminalTab.setOnClickListener(v -> showTerminal());
+        editorTab.setSelected(true);
+    }
+
+    private void updateEditorTab() {
+        if (currentFileName == null) {
+            editorTab.setText(R.string.no_file);
+            return;
+        }
+        // Files under the app's files dir are named by their relative path.
+        editorTab.setText(new File(currentFileName).getName());
+    }
+
     public boolean isTerminalShown() {
         return terminalShown;
     }
@@ -882,8 +785,8 @@ public class MainActivity extends AppCompatActivity {
         codeView.setVisibility(View.GONE);
         terminalView.setVisibility(View.VISIBLE);
         terminalShown = true;
-        terminalToggle.setImageResource(R.drawable.ic_code);
-        terminalToggle.setContentDescription("Show editor");
+        terminalTab.setSelected(true);
+        editorTab.setSelected(false);
     }
 
     public void showEditor() {
@@ -895,20 +798,12 @@ public class MainActivity extends AppCompatActivity {
         }
         codeView.setVisibility(View.VISIBLE);
         terminalShown = false;
-        terminalToggle.setImageResource(R.drawable.ic_terminal);
-        terminalToggle.setContentDescription("Show terminal");
+        editorTab.setSelected(true);
+        terminalTab.setSelected(false);
     }
 
     public void openTermuxConnection() {
-        View termuxBar = findViewById(R.id.termuxBar);
-        View fileBar = findViewById(R.id.fileBar);
-        View githubBar = findViewById(R.id.githubBar);
-        View settingsBar = findViewById(R.id.settingsBar);
-
-        if (fileBar != null) fileBar.setVisibility(View.GONE);
-        if (githubBar != null) githubBar.setVisibility(View.GONE);
-        if (settingsBar != null) settingsBar.setVisibility(View.GONE);
-        if (termuxBar != null) termuxBar.setVisibility(View.VISIBLE);
+        showPanel(findViewById(R.id.termuxBar));
     }
 
     /** Only a folder from the system picker has a path Termux could open. */
@@ -986,6 +881,7 @@ public class MainActivity extends AppCompatActivity {
             currentFileUri = null;
             currentFileName = null;
             savedContent = null;
+            updateEditorTab();
             CodeEditorController.DisableCodeEditor(this);
             return;
         }

@@ -20,6 +20,8 @@ import org.json.JSONObject;
 
 public class CodeEditorController {
 
+    private static final String NO_FILE_PLACEHOLDER = "// Open a file from the Explorer or the Files panel";
+
     @SuppressWarnings("deprecation")
     @SuppressLint("SetJavaScriptEnabled")
     public static WebView setupCodeEditor(MainActivity mainScreen) {
@@ -71,7 +73,7 @@ public class CodeEditorController {
             // Closing a file while the terminal is shown shouldn't bring the editor back.
             if (!mainScreen.isTerminalShown()) codePanel.setVisibility(View.VISIBLE);
         }
-        setCode("// Open a file from menu File -> Open File or create new", mainScreen);
+        setCode(NO_FILE_PLACEHOLDER, mainScreen);
     }
 
     public static void EnableCodeEditor(MainActivity mainScreen) {
@@ -134,7 +136,7 @@ public class CodeEditorController {
             mainScreen.runOnUiThread(() -> {
                 String content = mainScreen.getSavedContent();
                 CodeEditorController.setCode(content != null ? content
-                        : "// Open file from menu File -> Open File or create new", mainScreen);
+                        : NO_FILE_PLACEHOLDER, mainScreen);
             });
         }
 

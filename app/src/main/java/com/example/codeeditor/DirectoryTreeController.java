@@ -168,21 +168,19 @@ public class DirectoryTreeController {
         generateTreeButtons(directory, 0, mainScreen);
     }
 
+    // The tree's visibility belongs to MainActivity.showPanel.
     public static void setEnabled(MainActivity mainScreen){
         mainScreen.findViewById(R.id.ExplorerLayout).setEnabled(true);
-        mainScreen.findViewById(R.id.ExplorerLayout).setVisibility(View.VISIBLE);
         generateExplorerTree(mainScreen);
     }
 
     public static void setEnabledForDocumentFile(MainActivity mainScreen, DocumentFile docFile) {
         mainScreen.findViewById(R.id.ExplorerLayout).setEnabled(true);
-        mainScreen.findViewById(R.id.ExplorerLayout).setVisibility(View.VISIBLE);
         refreshDocumentTree(mainScreen, docFile);
     }
 
     public static void setDisabled(MainActivity mainScreen){
         mainScreen.findViewById(R.id.ExplorerLayout).setEnabled(false);
-        mainScreen.findViewById(R.id.ExplorerLayout).setVisibility(View.INVISIBLE);
         generateExplorerTree(mainScreen);
     }
 }
