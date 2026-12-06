@@ -6,7 +6,6 @@ import android.widget.LinearLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.action.ViewActions.doubleClick
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
@@ -97,8 +96,7 @@ class GitSharedStorageTest {
 
         // Edit without saving: the commit still gets the edit.
         E2e.onMainSync { main.showPanel(main.findViewById(R.id.ExplorerLayout)) }
-        onView(E2e.treeEntry("main.cpp")).perform(doubleClick())
-        E2e.waitUntil("main.cpp open") { E2e.editorText(main) == "int main() {}\n" }
+        E2e.openFromTree("main.cpp") { E2e.editorText(main) == "int main() {}\n" }
         val edited = "int main() { return 0; }\n"
         E2e.setEditorText(main, edited)
         git.stageAll()
@@ -127,8 +125,7 @@ class GitSharedStorageTest {
         val original = "int main() {}\n"
 
         onView(E2e.treeEntry(name)).perform(click())
-        onView(E2e.treeEntry("main.cpp")).perform(doubleClick())
-        E2e.waitUntil("main.cpp open") { E2e.editorText(main) == original }
+        E2e.openFromTree("main.cpp") { E2e.editorText(main) == original }
         E2e.setEditorText(main, "int main() { return 1; }\n")
 
         // Opening the panel saves the edit, so it shows up as a change, and in the tree.

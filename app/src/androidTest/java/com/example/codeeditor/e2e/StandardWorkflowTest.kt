@@ -4,7 +4,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.action.ViewActions.doubleClick
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
@@ -110,8 +109,7 @@ class StandardWorkflowTest {
         E2e.waitForEditor(main)
         // The project folder starts collapsed.
         onView(E2e.treeEntry(projectName)).perform(click())
-        onView(E2e.treeEntry("main.cpp")).perform(doubleClick())
-        E2e.waitUntil("main.cpp reopened") { E2e.editorText(main) == source }
+        E2e.openFromTree("main.cpp") { E2e.editorText(main) == source }
         assertEquals("main.cpp", E2e.onMainSync { main.currentFileName })
     }
 

@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.action.ViewActions.doubleClick
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.codeeditor.MainActivity
@@ -75,8 +74,7 @@ class TerminalFollowsProjectTest {
         onView(withId(R.id.editor_tab)).perform(click())
         E2e.onMainSync { resumed.showPanel(resumed.findViewById(R.id.ExplorerLayout)) }
         onView(E2e.treeEntry(name)).perform(click())
-        onView(E2e.treeEntry("notes.txt")).perform(doubleClick())
-        E2e.waitUntil("notes.txt open") { E2e.editorText(resumed) == "old\n" }
+        E2e.openFromTree("notes.txt") { E2e.editorText(resumed) == "old\n" }
         E2e.setEditorText(resumed, "new\n")
         E2e.onMainSync { resumed.showPanel(resumed.findViewById(R.id.fileBar)) }
         onView(withId(R.id.btnSaveFile)).perform(click())

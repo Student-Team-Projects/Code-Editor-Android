@@ -3,6 +3,8 @@ package com.example.codeeditor.e2e
 import android.app.Activity
 import android.view.View
 import android.webkit.WebView
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.doubleClick
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -111,6 +113,19 @@ object E2e {
     fun treeEntry(name: String): Matcher<View> =
         allOf(withText(endsWith(name)), isDescendantOfA(withId(R.id.ExplorerScrollLayout)))
 
+    /**
+        Opens [name] from the project tree, waiting until [opened]. The tree tells a double click by the time
+        between two taps, which a busy device sometimes stretches, so it tries again.
+     */
+    fun openFromTree(name: String, opened: () -> Boolean) {
+        repeat(OPEN_ATTEMPTS - 1) {
+            onView(treeEntry(name)).perform(doubleClick())
+            if (runCatching { waitUntil("$name open", OPEN_WAIT_MS, opened) }.isSuccess) return
+        }
+        onView(treeEntry(name)).perform(doubleClick())
+        waitUntil("$name open", OPEN_WAIT_MS, opened)
+    }
+
     /** Every test's first step: [grantAllFilesAccess] and [disableAnimations]. */
     fun prepareDevice() {
         grantAllFilesAccess()
@@ -194,4 +209,6 @@ object E2e {
             .bufferedReader().use { it.readText() }
 
     private const val POLL_MS = 100L
+    private const val OPEN_ATTEMPTS = 3
+    private const val OPEN_WAIT_MS = 5_000L
 }
