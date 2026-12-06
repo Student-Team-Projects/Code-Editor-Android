@@ -2,6 +2,7 @@ package com.example.codeeditor;
 
 import android.content.Context;
 import android.util.AttributeSet;
+import android.view.View;
 import android.widget.Button;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -12,6 +13,9 @@ import androidx.annotation.Nullable;
  * @param <T> generic content parameter
  */
 public class GithubBar<T> extends MiddleBar<T> {
+
+    /** Buttons that act on the open project, unlike clone. Set in init(), which runs from the super constructor. */
+    private View[] projectActions;
 
     public GithubBar(@NonNull Context context) {
         super(context);
@@ -36,6 +40,8 @@ public class GithubBar<T> extends MiddleBar<T> {
         Button btnGitPush = findViewById(R.id.btnGitPush);
         Button btnGitAddRemote = findViewById(R.id.btnGitAddRemote);
         Button btnGitClone = findViewById(R.id.btnGitClone);
+        projectActions = new View[]{btnGitInit, btnGitStatus, btnGitAddAll, btnGitCommit, btnGitPush, btnGitAddRemote};
+        setProjectOpen(false);
 
         if (context instanceof MainActivity) {
             MainActivity mainActivity = (MainActivity) context;
@@ -70,6 +76,14 @@ public class GithubBar<T> extends MiddleBar<T> {
                     GitCloneController.setEnabled(mainActivity);
                 });
             }
+        }
+    }
+
+    /** Without a project, git would act on whatever folder it fell back to, e.g. the app's own files. */
+    public void setProjectOpen(boolean open) {
+        if (projectActions == null) return;
+        for (View action : projectActions) {
+            if (action != null) action.setEnabled(open);
         }
     }
 }

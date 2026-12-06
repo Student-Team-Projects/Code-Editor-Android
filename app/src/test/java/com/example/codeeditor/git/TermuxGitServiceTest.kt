@@ -1,0 +1,102 @@
+package com.example.codeeditor.git
+
+import com.example.codeeditor.termux.ExecRequest
+import com.example.codeeditor.termux.ExecResult
+import com.example.codeeditor.termux.FakeTermuxConnection
+import com.example.codeeditor.termux.OutputSink
+import com.example.codeeditor.termux.OutputStream
+import com.example.codeeditor.termux.testSession
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TermuxGitServiceTest {
+    private val project = "/data/data/com.termux/files/home/proj"
+
+    private fun TestScope.service(script: suspend (ExecRequest, OutputSink) -> ExecResult): Pair<TermuxGitService, FakeTermuxConnection> {
+        val session = testSession()
+        val conn = FakeTermuxConnection(script = script)
+        session.connect(conn)
+        advanceUntilIdle()
+        return TermuxGitService(project, session) to conn
+    }
+
+    private fun ok() = ExecResult(0, null, false)
+
+    @Test
+    fun statusParsesRootAndChanges_inTheProject() = runTest {
+        val (git, conn) = service { _, out ->
+            out.onOutput(OutputStream.STDOUT, "/data/data/com.termux/files/home\n M proj/a.c\u0000?? proj/b.c\u0000")
+            ok()
+        }
+        val status = git.status()
+        assertEquals("/data/data/com.termux/files/home", status.root)
+        assertEquals(listOf(FileChange("proj/a.c", ChangeKind.MODIFIED), FileChange("proj/b.c", ChangeKind.UNTRACKED)), status.unstaged)
+        assertEquals(project, conn.requests.single().cwd)
+    }
+
+    @Test
+    fun statusOutsideARepository() = runTest {
+        val (git, _) = service { _, out ->
+            out.onOutput(OutputStream.STDERR, "fatal: not a git repository (or any of the parent directories): .git\n")
+            ExecResult(128, null, false)
+        }
+        assertEquals(GitStatus.NOT_A_REPO, git.status())
+    }
+
+    @Test
+    fun missingGitTellsHowToInstallIt() = runTest {
+        val (git, _) = service { _, _ -> ExecResult(127, null, false) }
+        val error = runCatching { git.addAll() }.exceptionOrNull()
+        assertEquals(TermuxGitService.INSTALL_GIT, error?.message)
+    }
+
+    @Test
+    fun notConnected() = runTest {
+        val git = TermuxGitService(project, testSession())
+        assertEquals(TermuxGitService.NOT_CONNECTED, runCatching { git.status() }.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun gitErrorsAreShown() = runTest {
+        val (git, _) = service { _, out ->
+            out.onOutput(OutputStream.STDERR, "fatal: pathspec 'x' did not match any files\n")
+            ExecResult(128, null, false)
+        }
+        assertEquals("fatal: pathspec 'x' did not match any files", runCatching { git.add(listOf("x")) }.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun addQuotesPathsRelativeToTheRoot() = runTest {
+        val (git, conn) = service { _, _ -> ok() }
+        git.add(listOf("a b.c", "it's.c"))
+        val command = conn.requests.single().command
+        assertTrue(command, command.startsWith("cd \"\$(git rev-parse --show-toplevel)\" && "))
+        assertTrue(command, command.endsWith("add -A -- 'a b.c' 'it'\\''s.c'"))
+    }
+
+    @Test
+    fun commitFillsInOnlyAMissingIdentity() = runTest {
+        val (git, conn) = service { req, out ->
+            if (req.command.startsWith("printf")) out.onOutput(OutputStream.STDOUT, "Repo Owner\n\n")
+            ok()
+        }
+        git.commit("fix: it's done", GitAuthor("Fallback", "f@example.com"))
+        assertEquals("git -c user.email='f@example.com' commit -m 'fix: it'\\''s done'", conn.requests.last().command)
+    }
+
+    @Test
+    fun commitCommandWithAFullIdentity() {
+        assertEquals(
+            "git commit -m 'msg'",
+            TermuxGitService.commitCommand("msg", GitAuthor("n", "e"), hasName = true, hasEmail = true)
+        )
+        assertEquals(
+            "git -c user.name='A B' -c user.email='e' commit -m 'msg'",
+            TermuxGitService.commitCommand("msg", GitAuthor("A B", "e"), hasName = false, hasEmail = false)
+        )
+    }
+}

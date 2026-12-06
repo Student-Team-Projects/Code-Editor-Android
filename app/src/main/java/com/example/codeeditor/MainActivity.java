@@ -34,11 +34,17 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.documentfile.provider.DocumentFile;
+import androidx.lifecycle.LifecycleOwnerKt;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.example.codeeditor.activities.TermuxConnectionActivity;
 import com.example.codeeditor.composables.TerminalPanelHost;
-import com.example.codeeditor.model.FileLogic;
+import com.example.codeeditor.git.GitActions;
+import com.example.codeeditor.git.GitAuthorPrefs;
+import com.example.codeeditor.git.GitProject;
+import com.example.codeeditor.git.GitService;
+import com.example.codeeditor.terminal.ProjectPathsKt;
+import com.example.codeeditor.termux.TermuxSession;
 import com.example.codeeditor.termux.ssh.SshProfile;
 import com.example.codeeditor.ui.theme.ThemeManager;
 import com.example.codeeditor.viewmodels.FileVM;
@@ -74,14 +80,9 @@ public class MainActivity extends AppCompatActivity {
     private Uri currentFileUri;
     private Uri currentDirectoryUri;
     private String savedContent;
+    private GitActions git;
 
     public String currentLanguage = "English";
-    public boolean showGitMenu = false;
-    public boolean showCommitDialog = false;
-    public boolean showPushDialog = false;
-    public boolean showAddRemoteDialog = false;
-    public boolean showAddFilesDialog = false;
-    public List<String> availableGitFiles = new ArrayList<>();
     public FileVM fileVM;
 
     public static class DirItem {
@@ -251,19 +252,32 @@ public class MainActivity extends AppCompatActivity {
      * @param force also write an unchanged file (otherwise its new mtime would make `make` rebuild)
      */
     public void saveOpenFile(boolean force) {
+        saveOpenFile(force, null);
+    }
+
+    /** @param onSaved run once the file is on disk (or nothing needed saving); not run if saving failed */
+    public void saveOpenFile(boolean force, @Nullable Runnable onSaved) {
         final Uri uri = currentFileUri;
         final String name = currentFileName;
         final String contentOnDisk = savedContent;
-        if (uri == null && name == null) return;
+        final Runnable then = onSaved != null ? onSaved : () -> {};
+        if (uri == null && name == null) {
+            then.run();
+            return;
+        }
         CodeEditorController.getCode(this, content -> {
             if (content == null) {
                 Toast.makeText(this, "Couldn't read the editor, file not saved", Toast.LENGTH_LONG).show();
                 return;
             }
-            if (!force && content.equals(contentOnDisk)) return;
+            if (!force && content.equals(contentOnDisk)) {
+                then.run();
+                return;
+            }
             boolean saved = uri != null ? writeToUri(uri, content) : FilesController.saveFile(name, content, this);
             boolean stillOpen = Objects.equals(uri, currentFileUri) && Objects.equals(name, currentFileName);
             if (saved && stillOpen) savedContent = content;
+            if (saved) then.run();
         });
     }
 
@@ -302,7 +316,7 @@ public class MainActivity extends AppCompatActivity {
                 currentProjectPath = uri.toString();
                 DirectoryTreeController.setEnabledForDocumentFile(this, docFile);
                 saveSessionToPrefs();
-                updateTerminalProject();
+                onProjectChanged();
             }
         } catch (Exception e) {
             Log.e("MainActivity", "Error opening directory: " + uri, e);
@@ -412,59 +426,47 @@ public class MainActivity extends AppCompatActivity {
         return result;
     }
 
-    private Uri getProjectUri() {
-        if (currentDirectoryUri != null) {
-            return currentDirectoryUri;
+    /** A picked folder is the project only while it is open; "Close folder" clears just the project path. */
+    private boolean isPickedFolderOpen() {
+        return currentDirectoryUri != null && currentDirectoryUri.toString().equals(currentProjectPath);
+    }
+
+    public boolean isProjectOpen() {
+        return isPickedFolderOpen() || (currentProjectPath != null && !currentProjectPath.isEmpty());
+    }
+
+    private GitProject gitProject() {
+        if (isPickedFolderOpen()) {
+            String path = ProjectPathsKt.filesystemPathOf(currentDirectoryUri);
+            return path != null ? new GitProject.Local(path) : GitProject.NotLocal.INSTANCE;
         }
-        if (currentProjectPath == null || currentProjectPath.isEmpty()) {
-            File defaultDir = getFilesDir();
-            return Uri.fromFile(defaultDir);
-        }
-        File projFile = FilesController.getFileByPath(currentProjectPath, this);
-        return projFile != null ? Uri.fromFile(projFile) : Uri.fromFile(getFilesDir());
+        if (!isProjectOpen()) return GitProject.None.INSTANCE;
+        File dir = FilesController.getFileByPath(currentProjectPath, this);
+        return dir != null ? new GitProject.Local(dir.getAbsolutePath()) : GitProject.None.INSTANCE;
+    }
+
+    private GitActions createGitActions() {
+        return new GitActions(
+                LifecycleOwnerKt.getLifecycleScope(this),
+                this::gitProject,
+                () -> GitAuthorPrefs.get(this),
+                then -> saveOpenFile(false, then),
+                message -> Toast.makeText(this, message, Toast.LENGTH_LONG).show(),
+                // A repository in the app's files dir itself (made by older versions) mustn't swallow its projects.
+                path -> GitService.Companion.forProject(path, TermuxSession.getShared(), getFilesDir())
+        );
     }
 
     public void gitInit() {
-        Uri uri = getProjectUri();
-        String result = FileLogic.initGitRepository(this, uri);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+        git.init();
     }
 
     public void gitStatus() {
-        Uri uri = getProjectUri();
-        String result = FileLogic.gitStatus(this, uri);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-    }
-
-    public void gitAddFiles() {
-        Uri uri = getProjectUri();
-        List<String> files = FileLogic.getUnstagedFiles(this, uri);
-        if (files.isEmpty()) {
-            Toast.makeText(this, "No modified or unstaged files found.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String[] items = files.toArray(new String[0]);
-        boolean[] checked = new boolean[items.length];
-        List<String> selected = new ArrayList<>();
-
-        new AlertDialog.Builder(this)
-                .setTitle("Select Files to Add")
-                .setMultiChoiceItems(items, checked, (dialog, which, isChecked) -> {
-                    if (isChecked) selected.add(items[which]);
-                    else selected.remove(items[which]);
-                })
-                .setPositiveButton("Add", (dialog, which) -> {
-                    String res = FileLogic.gitAddFiles(this, uri, selected);
-                    Toast.makeText(this, res, Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        git.status();
     }
 
     public void gitAddAll() {
-        Uri uri = getProjectUri();
-        String result = FileLogic.gitAddAll(this, uri);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+        git.addAll();
     }
 
     public void gitCommit() {
@@ -475,10 +477,7 @@ public class MainActivity extends AppCompatActivity {
         input.setHint("Enter commit message");
         builder.setView(input);
 
-        builder.setPositiveButton("Commit", (dialog, which) -> {
-            String msg = input.getText().toString();
-            performGitCommit(msg);
-        });
+        builder.setPositiveButton("Commit", (dialog, which) -> git.commit(input.getText().toString()));
         builder.setNegativeButton("Cancel", null);
         builder.show();
     }
@@ -491,10 +490,7 @@ public class MainActivity extends AppCompatActivity {
         input.setHint("Username or Personal Access Token (optional)");
         builder.setView(input);
 
-        builder.setPositiveButton("Push", (dialog, which) -> {
-            String user = input.getText().toString();
-            performGitPush(user, "");
-        });
+        builder.setPositiveButton("Push", (dialog, which) -> git.push(input.getText().toString(), ""));
         builder.setNegativeButton("Cancel", null);
         builder.show();
     }
@@ -516,37 +512,10 @@ public class MainActivity extends AppCompatActivity {
         layout.addView(inputUrl);
 
         builder.setView(layout);
-        builder.setPositiveButton("Add", (dialog, which) -> {
-            String name = inputName.getText().toString();
-            String url = inputUrl.getText().toString();
-            performGitAddRemote(name, url);
-        });
+        builder.setPositiveButton("Add", (dialog, which) ->
+                git.addRemote(inputName.getText().toString(), inputUrl.getText().toString()));
         builder.setNegativeButton("Cancel", null);
         builder.show();
-    }
-
-    public void performGitCommit(String message) {
-        Uri uri = getProjectUri();
-        String result = FileLogic.gitCommit(this, uri, message);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-    }
-
-    public void performGitPush(String username, String password) {
-        Uri uri = getProjectUri();
-        String result = FileLogic.gitPush(this, uri, username, password);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-    }
-
-    public void performGitAddRemote(String name, String url) {
-        Uri uri = getProjectUri();
-        String result = FileLogic.gitAddRemote(this, uri, name, url);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-    }
-
-    public void performGitAddFiles(List<String> files) {
-        Uri uri = getProjectUri();
-        String result = FileLogic.gitAddFiles(this, uri, files);
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
     }
 
     private void requestStoragePermissions() {
@@ -638,6 +607,7 @@ public class MainActivity extends AppCompatActivity {
         updateThemeColors();
 
         fileVM = new ViewModelProvider(this).get(FileVM.class);
+        git = createGitActions();
 
         requestStoragePermissions();
         createRequiredFolders();
@@ -721,7 +691,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        updateTerminalProject();
+        onProjectChanged();
         if (savedInstanceState != null && savedInstanceState.getBoolean("terminalShown")) {
             showTerminal();
         }
@@ -811,11 +781,11 @@ public class MainActivity extends AppCompatActivity {
         showPanel(findViewById(R.id.termuxBar));
     }
 
-    /** Only a folder from the system picker has a path Termux could open. */
-    private void updateTerminalProject() {
-        boolean pickedFolder = currentDirectoryUri != null
-                && currentDirectoryUri.toString().equals(currentProjectPath);
-        TerminalPanelHost.setProjectDirectory(this, pickedFolder ? currentDirectoryUri : null);
+    private void onProjectChanged() {
+        // Only a folder from the system picker has a path Termux could open.
+        TerminalPanelHost.setProjectDirectory(this, isPickedFolderOpen() ? currentDirectoryUri : null);
+        GithubBar<?> githubBar = findViewById(R.id.githubBar);
+        githubBar.setProjectOpen(isProjectOpen());
     }
 
     protected void disableMainLayout(){
@@ -904,7 +874,7 @@ public class MainActivity extends AppCompatActivity {
         currentProjectPath = projectPath;
         DirectoryTreeController.setEnabled(this);
         saveSessionToPrefs();
-        updateTerminalProject();
+        onProjectChanged();
     }
 
     public String getCurrentFileName(){

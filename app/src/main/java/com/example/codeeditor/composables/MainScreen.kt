@@ -101,99 +101,86 @@ fun MainScreen(
     var currentColorMode by remember { mutableStateOf(ThemeManager.getColorMode(mainActivity)) }
     var autosaveState = true
     
-    // Git dialogs
-    GitDialogs(mainActivity = mainActivity, currentLanguage = currentLanguage)
-    
-    if (mainActivity.showGitMenu) {
-        GitMenu(
-            directoryVM = directoryVM,
-            fileVM = mainActivity.fileVM,
-            codeVM = codeVM,
-            mainActivity = mainActivity,
-            currentLanguage = currentLanguage,
-            onClose = { mainActivity.showGitMenu = false }
-        )
-    } else {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Main content area (directory tree + code editor)
-            Row(modifier = Modifier.weight(1f)) {
-                // Directory tree panel
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(directoryTreeWidthFraction)
-            ) {
-                    DirectoryTreeMenu(currentColorMode, currentLanguage, directoryVM) { d ->
-                    if (autosaveState) save.invoke()
-                    onEntryClicked.invoke(d)
-                }
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Main content area (directory tree + code editor)
+        Row(modifier = Modifier.weight(1f)) {
+            // Directory tree panel
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .weight(directoryTreeWidthFraction)
+        ) {
+                DirectoryTreeMenu(currentColorMode, currentLanguage, directoryVM) { d ->
+                if (autosaveState) save.invoke()
+                onEntryClicked.invoke(d)
             }
-                
-                // Resizable divider
-            Box(
-                modifier = Modifier
-                    .width(5.dp)
-                    .fillMaxHeight()
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures { _, dragAmount ->
-                            directoryTreeWidthFraction =
-                                (directoryTreeWidthFraction + dragAmount / dragSpeed)
-                                    .coerceIn(minDirectoryFraction, 1f - minCodeFraction)
+        }
+            
+            // Resizable divider
+        Box(
+            modifier = Modifier
+                .width(5.dp)
+                .fillMaxHeight()
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { _, dragAmount ->
+                        directoryTreeWidthFraction =
+                            (directoryTreeWidthFraction + dragAmount / dragSpeed)
+                                .coerceIn(minDirectoryFraction, 1f - minCodeFraction)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            directoryTreeWidthFraction = normalDirectoryFraction
                         }
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                directoryTreeWidthFraction = normalDirectoryFraction
-                            }
-                        )
-                    }
-                    .background(ColorGroups[currentColorMode]!!.backgroundColor)
-            )
-                
-                // Code editor panel
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(1f - directoryTreeWidthFraction)
-            ) {
-                    val fileUri = mainActivity.fileVM.fileUri.value
-                    val ext = fileUri.lastPathSegment?.substringAfterLast('.', "") ?: ""
-                    CodeAreaOnly(
-                        codeVM = codeVM,
-                        currentColorGroup = currentColorMode,
-                        currentLanguage = currentLanguage,
-                        fileExtension = ext
                     )
                 }
-            }
+                .background(ColorGroups[currentColorMode]!!.backgroundColor)
+        )
             
-            // Bottom toolbar - full width
-            ButtonRow(
-                codeVM = codeVM,
-                currentColorMode = currentColorMode,
+            // Code editor panel
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .weight(1f - directoryTreeWidthFraction)
+        ) {
+                val fileUri = mainActivity.fileVM.fileUri.value
+                val ext = fileUri.lastPathSegment?.substringAfterLast('.', "") ?: ""
+                CodeAreaOnly(
+                    codeVM = codeVM,
+                    currentColorGroup = currentColorMode,
                     currentLanguage = currentLanguage,
-                    open = openFile,
-                    save = save,
-                    saveAs = { saveAs.invoke() },
-                    openDirectory = openDirectory,
-                    updateAutosaveState = { autosaveState = !autosaveState },
-                    exitApp = {
-                        if (autosaveState) save.invoke()
-                        exitApp.invoke()
-                    },
-                    createFile = { createFile.invoke() },
-                    mainActivity = mainActivity,
-                    defaultAutosave = autosaveState,
-                    textColor = ColorGroups[currentColorMode]!!.textColor,
-                    modeChange = {
-                        val newMode = if (currentColorMode == "Normal") "Dark" else "Normal"
-                        currentColorMode = newMode
-                        ThemeManager.setColorMode(mainActivity, newMode)
-                    }
+                    fileExtension = ext
                 )
+            }
         }
+        
+        // Bottom toolbar - full width
+        ButtonRow(
+            codeVM = codeVM,
+            currentColorMode = currentColorMode,
+                currentLanguage = currentLanguage,
+                open = openFile,
+                save = save,
+                saveAs = { saveAs.invoke() },
+                openDirectory = openDirectory,
+                updateAutosaveState = { autosaveState = !autosaveState },
+                exitApp = {
+                    if (autosaveState) save.invoke()
+                    exitApp.invoke()
+                },
+                createFile = { createFile.invoke() },
+                mainActivity = mainActivity,
+                defaultAutosave = autosaveState,
+                textColor = ColorGroups[currentColorMode]!!.textColor,
+                modeChange = {
+                    val newMode = if (currentColorMode == "Normal") "Dark" else "Normal"
+                    currentColorMode = newMode
+                    ThemeManager.setColorMode(mainActivity, newMode)
+                }
+            )
     }
+
 }
 
 /**
@@ -242,237 +229,6 @@ fun ScreenLayout(codeVM: CodeVM, currentColorGroup: String, currentLanguage:Stri
             codeVM, currentColorGroup, currentLanguage, open, save, saveAs,
             openDirectory, updateAutosaveState, exitApp, createFile, mainActivity, 
             defaultAutosave, textColor, modeChange
-        )
-    }
-}
-
-/**
-    Git dialogs for commit, push, add remote, add files.
- */
-@Composable
-fun GitDialogs(mainActivity: MainActivity, currentLanguage: String) {
-    var commitMessage by remember { mutableStateOf("") }
-    var pushUsername by remember { mutableStateOf("") }
-    var pushPassword by remember { mutableStateOf("") }
-    var remoteName by remember { mutableStateOf("origin") }
-    var remoteUrl by remember { mutableStateOf("") }
-    val selectedFiles = remember { mutableStateListOf<String>() }
-    
-    // Commit Dialog
-    if (mainActivity.showCommitDialog) {
-        AlertDialog(
-            onDismissRequest = { mainActivity.showCommitDialog = false },
-            title = { Text("Git Commit") },
-            text = {
-                Column {
-                    Text("Enter commit message:", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = commitMessage,
-                        onValueChange = { commitMessage = it },
-                        placeholder = { Text("Describe your changes...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3,
-                        maxLines = 5
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        mainActivity.performGitCommit(commitMessage)
-                        commitMessage = ""
-                    },
-                    enabled = commitMessage.isNotBlank()
-                ) {
-                    Text("Commit")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { mainActivity.showCommitDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-    
-    // Push Dialog
-    if (mainActivity.showPushDialog) {
-        AlertDialog(
-            onDismissRequest = { mainActivity.showPushDialog = false },
-            title = { Text("Git Push") },
-            text = {
-                Column {
-                    Text("Credentials (optional for HTTPS):", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = pushUsername,
-                        onValueChange = { pushUsername = it },
-                        label = { Text("Username") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = pushPassword,
-                        onValueChange = { pushPassword = it },
-                        label = { Text("Password / Token") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                    Text(
-                        "Tip: For GitHub use Personal Access Token",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        mainActivity.performGitPush(
-                            pushUsername.ifEmpty { null },
-                            pushPassword.ifEmpty { null }
-                        )
-                    }
-                ) {
-                    Text("Push")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { mainActivity.showPushDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-    
-    // Add Remote Dialog
-    if (mainActivity.showAddRemoteDialog) {
-        AlertDialog(
-            onDismissRequest = { mainActivity.showAddRemoteDialog = false },
-            title = { Text("Add Remote") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = remoteName,
-                        onValueChange = { remoteName = it },
-                        label = { Text("Remote Name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = remoteUrl,
-                        onValueChange = { remoteUrl = it },
-                        label = { Text("Remote URL") },
-                        placeholder = { Text("https://github.com/user/repo.git") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        mainActivity.performGitAddRemote(remoteName, remoteUrl)
-                        remoteUrl = ""
-                    },
-                    enabled = remoteName.isNotBlank() && remoteUrl.isNotBlank()
-                ) {
-                    Text("Add")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { mainActivity.showAddRemoteDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-    
-    // Add Files Dialog
-    if (mainActivity.showAddFilesDialog) {
-        AlertDialog(
-            onDismissRequest = { 
-                mainActivity.showAddFilesDialog = false 
-                selectedFiles.clear()
-            },
-            title = { Text("Select Files to Add") },
-            text = {
-                Column {
-                    if (mainActivity.availableGitFiles.isEmpty()) {
-                        Text("No files to add. Working tree is clean.")
-                    } else {
-                        Text("${mainActivity.availableGitFiles.size} file(s) available")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            TextButton(onClick = { 
-                                selectedFiles.clear()
-                                selectedFiles.addAll(mainActivity.availableGitFiles) 
-                            }) {
-                                Text("Select All")
-                            }
-                            TextButton(onClick = { selectedFiles.clear() }) {
-                                Text("Deselect All")
-                            }
-                        }
-                        LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                            items(mainActivity.availableGitFiles) { file ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (selectedFiles.contains(file)) {
-                                                selectedFiles.remove(file)
-                                            } else {
-                                                selectedFiles.add(file)
-                                            }
-                                        }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = selectedFiles.contains(file),
-                                        onCheckedChange = { checked ->
-                                            if (checked) selectedFiles.add(file)
-                                            else selectedFiles.remove(file)
-                                        }
-                                    )
-                                    Text(
-                                        text = file,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        mainActivity.performGitAddFiles(selectedFiles.toList())
-                        selectedFiles.clear()
-                    },
-                    enabled = selectedFiles.isNotEmpty()
-                ) {
-                    Text("Add ${selectedFiles.size} file(s)")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { 
-                    mainActivity.showAddFilesDialog = false
-                    selectedFiles.clear()
-                }) {
-                    Text("Cancel")
-                }
-            }
         )
     }
 }
@@ -632,14 +388,6 @@ fun ButtonRow(codeVM: CodeVM, currentColorMode: String, currentLanguage: String,
                                 showMainMenu = false
                                 showGitSubmenu = false
                                 mainActivity.gitStatus()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Add Files") },
-                            onClick = { 
-                                showMainMenu = false
-                                showGitSubmenu = false
-                                mainActivity.gitAddFiles()
                             }
                         )
                         DropdownMenuItem(

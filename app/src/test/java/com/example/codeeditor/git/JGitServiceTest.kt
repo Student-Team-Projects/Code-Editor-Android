@@ -1,0 +1,161 @@
+package com.example.codeeditor.git
+
+import kotlinx.coroutines.runBlocking
+import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.lib.Config
+import org.eclipse.jgit.storage.file.FileBasedConfig
+import org.eclipse.jgit.util.FS
+import org.eclipse.jgit.util.SystemReader
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class JGitServiceTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val author = GitAuthor("Fallback", "fallback@example.com")
+
+    /** Hides the developer's own git config (e.g. signing settings JGit can't parse), as on Android. */
+    @Before
+    fun isolateFromUserConfig() {
+        val empty = tmp.newFolder("config")
+        SystemReader.setInstance(object : SystemReader.Delegate(SystemReader.getInstance()) {
+            override fun openUserConfig(parent: Config?, fs: FS) = FileBasedConfig(parent, File(empty, "user"), fs)
+            override fun openSystemConfig(parent: Config?, fs: FS) = FileBasedConfig(parent, File(empty, "system"), fs)
+            override fun openJGitConfig(parent: Config?, fs: FS) = FileBasedConfig(parent, File(empty, "jgit"), fs)
+        })
+    }
+
+    @After
+    fun restoreSystemReader() = SystemReader.setInstance(null)
+
+    private fun repo(): Pair<File, JGitService> {
+        val dir = tmp.newFolder("proj")
+        val git = JGitService(dir)
+        runBlocking { git.init() }
+        return dir to git
+    }
+
+    private fun File.write(path: String, text: String) = File(this, path).apply { parentFile!!.mkdirs() }.writeText(text)
+
+    private fun lastCommit(dir: File) = Git.open(dir).use { it.log().setMaxCount(1).call().single() }
+
+    @Test
+    fun aFolderWithoutRepositoryIsNotARepo() = runBlocking {
+        assertEquals(GitStatus.NOT_A_REPO, JGitService(tmp.newFolder()).status())
+    }
+
+    @Test
+    fun initThenStatusIsClean() = runBlocking {
+        val (dir, git) = repo()
+        val status = git.status()
+        assertTrue(status.isRepo)
+        assertEquals(dir.path, status.root)
+        assertTrue(status.isClean)
+    }
+
+    @Test
+    fun statusReportsEveryKind_includingDeleted() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("kept.txt", "1")
+        dir.write("gone.txt", "1")
+        dir.write("staged.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+
+        dir.write("kept.txt", "2")
+        File(dir, "gone.txt").delete()
+        dir.write("staged.txt", "2")
+        dir.write("sub/new file.txt", "1")
+        dir.write("added.txt", "1")
+        git.add(listOf("staged.txt", "added.txt"))
+
+        val status = git.status()
+        assertEquals(
+            listOf(FileChange("added.txt", ChangeKind.ADDED), FileChange("staged.txt", ChangeKind.MODIFIED)),
+            status.staged
+        )
+        assertEquals(
+            listOf(
+                FileChange("gone.txt", ChangeKind.DELETED),
+                FileChange("kept.txt", ChangeKind.MODIFIED),
+                FileChange("sub/new file.txt", ChangeKind.UNTRACKED),
+            ),
+            status.unstaged
+        )
+        assertFalse(status.isClean)
+    }
+
+    @Test
+    fun addStagesDeletions() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("a.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+        File(dir, "a.txt").delete()
+
+        git.add(listOf("a.txt"))
+        assertEquals(listOf(FileChange("a.txt", ChangeKind.DELETED)), git.status().staged)
+    }
+
+    @Test
+    fun addAllStagesEverything_andCommitUsesTheFallbackAuthor() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("a.txt", "1")
+        dir.write("b/c.txt", "1")
+        git.addAll()
+        assertEquals(2, git.status().staged.size)
+
+        git.commit("first", author)
+        assertTrue(git.status().isClean)
+        val commit = lastCommit(dir)
+        assertEquals("first", commit.fullMessage)
+        assertEquals("Fallback", commit.authorIdent.name)
+        assertEquals("fallback@example.com", commit.committerIdent.emailAddress)
+    }
+
+    @Test
+    fun commitPrefersTheRepositorysOwnIdentity() = runBlocking {
+        val (dir, git) = repo()
+        Git.open(dir).use {
+            it.repository.config.apply { setString("user", null, "name", "Repo Owner") }.save()
+        }
+        dir.write("a.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+        val ident = lastCommit(dir).authorIdent
+        assertEquals("Repo Owner", ident.name)
+        assertEquals("fallback@example.com", ident.emailAddress)
+    }
+
+    @Test
+    fun aProjectInsideARepositoryUsesIt_butNotPastTheCeiling() = runBlocking {
+        val (dir, _) = repo()
+        val sub = File(dir, "sub").apply { mkdirs() }
+        assertEquals(dir.path, JGitService(sub).status().root)
+        assertFalse(JGitService(sub, ceiling = dir).status().isRepo)
+    }
+
+    @Test
+    fun actionsOutsideARepositoryFailWithAMessage() = runBlocking {
+        val git = JGitService(tmp.newFolder())
+        val error = runCatching { git.addAll() }.exceptionOrNull()
+        assertTrue(error is GitException)
+        assertEquals(JGitService.NOT_A_REPO, error!!.message)
+    }
+
+    @Test
+    fun picksTheBackendByPath() {
+        assertEquals(GitService.Backend.TERMUX, GitService.backendFor("/data/data/com.termux/files/home/p"))
+        assertEquals(GitService.Backend.JGIT, GitService.backendFor("/storage/emulated/0/Documents/p"))
+        assertEquals(GitService.Backend.JGIT, GitService.backendFor("/data/data/com.example.codeeditor/files/Projects/p"))
+        assertEquals(GitService.Backend.JGIT, GitService.backendFor("/data/data/com.termuxlike/p"))
+    }
+}

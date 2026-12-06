@@ -1,0 +1,61 @@
+package com.example.codeeditor.git
+
+import com.example.codeeditor.termux.TermuxSession
+import java.io.File
+
+/**
+    Offline git for one project folder. Paths in and out are relative to the repository root, which may be
+    above the project folder. Implementations pick their own threads, so callers may call from the main dispatcher.
+    Every failure is a [GitException] whose message can be shown to the user.
+ */
+interface GitService {
+    suspend fun init()
+    suspend fun status(): GitStatus
+    suspend fun add(paths: List<String>)
+    suspend fun addAll()
+
+    /** Commits with the repository's own identity if git has one configured, otherwise with [fallbackAuthor]. */
+    suspend fun commit(message: String, fallbackAuthor: GitAuthor)
+
+    companion object {
+        /**
+            The backend that can reach [path]: the git CLI in Termux for Termux's own files, which the app can't
+            open directly, and JGit for everything else. JGit doesn't look for a repository in [ceiling] or above it.
+         */
+        fun forProject(path: String, session: TermuxSession, ceiling: File?): GitService = when (backendFor(path)) {
+            Backend.TERMUX -> TermuxGitService(path, session)
+            Backend.JGIT -> JGitService(File(path), ceiling)
+        }
+
+        fun backendFor(path: String): Backend =
+            if (path == TERMUX_DATA || path.startsWith("$TERMUX_DATA/")) Backend.TERMUX else Backend.JGIT
+
+        private const val TERMUX_DATA = "/data/data/com.termux"
+    }
+
+    enum class Backend { JGIT, TERMUX }
+}
+
+data class GitStatus(
+    val isRepo: Boolean,
+    /** The repository's working tree; null when [isRepo] is false. */
+    val root: String?,
+    val staged: List<FileChange>,
+    /** Changes not staged yet, untracked files and conflicts. */
+    val unstaged: List<FileChange>,
+) {
+    val isClean: Boolean get() = staged.isEmpty() && unstaged.isEmpty()
+
+    companion object {
+        val NOT_A_REPO = GitStatus(isRepo = false, root = null, staged = emptyList(), unstaged = emptyList())
+    }
+}
+
+/** [oldPath] is set for renames. */
+data class FileChange(val path: String, val kind: ChangeKind, val oldPath: String? = null)
+
+enum class ChangeKind { ADDED, MODIFIED, DELETED, RENAMED, UNTRACKED, CONFLICT }
+
+data class GitAuthor(val name: String, val email: String)
+
+class GitException(message: String, cause: Throwable? = null) : Exception(message, cause)
