@@ -5,6 +5,7 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
+    android:background="?attr/selectableItemBackground"
     android:paddingStart="8dp">
 
     <TextView

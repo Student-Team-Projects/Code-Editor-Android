@@ -93,6 +93,16 @@ class GitActions(
         null
     }
 
+    /** Reads the two versions [row] compares, then passes them to [show]. A Changes diff sees the editor's edits. */
+    fun openDiff(row: GitRow.File, show: Consumer<GitDiff>) = launch { service, path ->
+        val plan = diffPlan(row)
+        suspend fun read(source: DiffSource?) =
+            DiffText.of(source?.let { service.readBlob(it.path, it.side, DiffText.READ_LIMIT) })
+        val root = requireRepo(service).root ?: path
+        show.accept(GitDiff.of(row, read(plan.original), read(plan.modified), projectRelative(row.change.path, root, path)))
+        null
+    }
+
     /** [onCommitted] runs on success, e.g. to clear the message box. */
     @JvmOverloads
     fun commit(message: String, onCommitted: Runnable = Runnable {}) {

@@ -18,7 +18,8 @@ class GitActionsTest {
         override suspend fun unstage(paths: List<String>) { calls += "unstage $paths" }
         override suspend fun restore(paths: List<String>) { calls += "restore $paths" }
         override suspend fun deleteUntracked(paths: List<String>) { calls += "delete $paths" }
-        override suspend fun readBlob(path: String, side: DiffSide, limit: Int): ByteArray? = null
+        val blobs = mutableMapOf<DiffSource, String>()
+        override suspend fun readBlob(path: String, side: DiffSide, limit: Int) = blobs[DiffSource(side, path)]?.toByteArray()
         override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
             calls += "commit $message by ${fallbackAuthor.name}"
         }
@@ -158,6 +159,19 @@ class GitActionsTest {
         actions(git.apply { status = repo }).commit("msg") { committed = false }
         advanceUntilIdle()
         assertTrue("not called without staged changes", committed)
+    }
+
+    @Test
+    fun openDiffReadsBothSides_afterSaving() = runTest {
+        val git = FakeGit(GitStatus(true, "/r", emptyList(), emptyList()))
+        git.blobs[DiffSource(DiffSide.INDEX, "app/a.c")] = "old"
+        git.blobs[DiffSource(DiffSide.WORKTREE, "app/a.c")] = "new"
+        val diffs = mutableListOf<GitDiff>()
+        val row = GitRow.File(GitSection.CHANGES, FileChange("app/a.c", ChangeKind.MODIFIED))
+        actions(git, GitProject.Local("/r/app")).openDiff(row) { diffs += it }
+        advanceUntilIdle()
+        assertEquals(listOf(GitDiff(row, "old", "new", null, projectPath = "a.c")), diffs)
+        assertEquals("save", events.first())
     }
 
     @Test

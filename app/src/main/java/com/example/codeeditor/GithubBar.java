@@ -82,6 +82,7 @@ public class GithubBar<T> extends MiddleBar<T> {
             @Override public void discard(@NonNull GitRow.File row) { confirmDiscard(main, row); }
             @Override public void stageAll() { main.getGit().stageAll(); }
             @Override public void unstageAll() { main.getGit().unstageAll(); }
+            @Override public void open(@NonNull GitRow.File row) { main.openDiff(row); }
         });
         list.setAdapter(changes);
         commit.setOnClickListener(v -> main.getGit().commit(message.getText().toString(), () -> message.setText("")));
@@ -152,5 +153,6 @@ public class GithubBar<T> extends MiddleBar<T> {
         @Override public void discard(@NonNull GitRow.File row) {}
         @Override public void stageAll() {}
         @Override public void unstageAll() {}
+        @Override public void open(@NonNull GitRow.File row) {}
     }
 }

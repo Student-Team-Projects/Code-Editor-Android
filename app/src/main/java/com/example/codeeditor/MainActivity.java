@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Base64;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -42,7 +43,9 @@ import com.example.codeeditor.composables.TerminalPanelHost;
 import com.example.codeeditor.git.GitActions;
 import com.example.codeeditor.git.GitAuthorPrefs;
 import com.example.codeeditor.git.GitProject;
+import com.example.codeeditor.git.GitDiff;
 import com.example.codeeditor.git.GitPanelState;
+import com.example.codeeditor.git.GitRow;
 import com.example.codeeditor.git.GitService;
 import com.example.codeeditor.git.TreeMarksKt;
 import com.example.codeeditor.terminal.ProjectPathsKt;
@@ -66,6 +69,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
+import org.json.JSONObject;
+
 public class MainActivity extends AppCompatActivity {
 
     private WebView codeView;
@@ -75,6 +80,12 @@ public class MainActivity extends AppCompatActivity {
     private View shownPanel; // null while the side panel is collapsed
     private TextView editorTab;
     private TextView terminalTab;
+    private View diffTabGroup;
+    private TextView diffTab;
+    /** The diff tab's content; null while there's no diff tab. */
+    private GitDiff shownDiff;
+    /** Whether the diff tab is the shown one. */
+    private boolean diffSelected = false;
     private View terminalView; // created on first show
     private boolean terminalShown = false;
     private HashMap<Object, Boolean> canBeEnabled;
@@ -782,9 +793,97 @@ public class MainActivity extends AppCompatActivity {
     private void setUpRightPanelTabs() {
         editorTab = findViewById(R.id.editor_tab);
         terminalTab = findViewById(R.id.terminal_tab);
+        diffTabGroup = findViewById(R.id.diff_tab_group);
+        diffTab = findViewById(R.id.diff_tab);
         editorTab.setOnClickListener(v -> showEditor());
         terminalTab.setOnClickListener(v -> showTerminal());
+        diffTab.setOnClickListener(v -> selectDiff());
+        findViewById(R.id.diff_open_file).setOnClickListener(v -> openDiffFile());
+        findViewById(R.id.diff_refresh).setOnClickListener(v -> {
+            if (shownDiff != null) openDiff(shownDiff.getRow());
+        });
+        findViewById(R.id.diff_close).setOnClickListener(v -> closeDiff());
         editorTab.setSelected(true);
+    }
+
+    /** Opens the diff tab for a row of the Git panel, replacing the diff shown before. */
+    public void openDiff(GitRow.File row) {
+        git.openDiff(row, this::showDiff);
+    }
+
+    private void showDiff(GitDiff diff) {
+        shownDiff = diff;
+        diffTab.setText(diff.getTitle());
+        diffTabGroup.setVisibility(View.VISIBLE);
+        selectDiff();
+    }
+
+    /** Shows the diff tab's diff in the editor's place; the editor keeps its text and undo. */
+    private void selectDiff() {
+        if (shownDiff == null) return;
+        hideTerminal();
+        codeView.setVisibility(View.VISIBLE);
+        String message = shownDiff.getMessage();
+        codeView.evaluateJavascript("showDiff(" + JSONObject.quote(base64(shownDiff.getOriginal())) + ", "
+                + JSONObject.quote(base64(shownDiff.getModified())) + ", "
+                + JSONObject.quote(shownDiff.getExtension()) + ", "
+                + (message != null ? JSONObject.quote(message) : "null") + ");", null);
+        diffSelected = true;
+        diffTab.setSelected(true);
+        editorTab.setSelected(false);
+        terminalTab.setSelected(false);
+    }
+
+    private static String base64(String text) {
+        return Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+    }
+
+    private void hideDiff() {
+        if (!diffSelected) return;
+        codeView.evaluateJavascript("hideDiff();", null);
+        diffSelected = false;
+        diffTab.setSelected(false);
+    }
+
+    private void closeDiff() {
+        boolean wasShown = diffSelected;
+        hideDiff();
+        shownDiff = null;
+        diffTabGroup.setVisibility(View.GONE);
+        if (wasShown) showEditor();
+    }
+
+    /** Opens the diffed file in the editor. */
+    private void openDiffFile() {
+        if (shownDiff == null) return;
+        String relPath = shownDiff.getProjectPath();
+        if (relPath == null) {
+            Toast.makeText(this, "The file is outside the open project.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (isPickedFolderOpen()) {
+            DocumentFile doc = DocumentFile.fromTreeUri(this, currentDirectoryUri);
+            for (String name : relPath.split("/")) {
+                if (doc == null) break;
+                doc = doc.findFile(name);
+            }
+            if (doc != null && doc.isFile()) {
+                openFileFromUri(doc.getUri());
+                return;
+            }
+        } else {
+            File projectDir = FilesController.getFileByPath(currentProjectPath, this);
+            File file = projectDir != null ? new File(projectDir, relPath) : null;
+            if (file != null && file.isFile()) {
+                try {
+                    setCurrentFileName(getFilesDir().toPath().relativize(file.toPath()).toString());
+                    return;
+                } catch (Exception e) {
+                    Log.e("MainActivity", "Error opening " + file, e);
+                }
+            }
+        }
+        Toast.makeText(this, relPath + " isn't in the working tree.", Toast.LENGTH_LONG).show();
     }
 
     private void updateEditorTab() {
@@ -804,6 +903,7 @@ public class MainActivity extends AppCompatActivity {
     public void showTerminal() {
         // Commands run in the terminal should see the edits.
         saveOpenFile(false);
+        hideDiff();
         if (terminalView == null) {
             terminalView = TerminalPanelHost.create(this, this::openTermuxConnection);
             FrameLayout container = findViewById(R.id.CodeTextLayout);
@@ -818,15 +918,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void showEditor() {
+        hideTerminal();
+        hideDiff();
+        codeView.setVisibility(View.VISIBLE);
+        editorTab.setSelected(true);
+    }
+
+    private void hideTerminal() {
         if (terminalView != null && terminalView.getVisibility() == View.VISIBLE) {
             InputMethodManager imm = getSystemService(InputMethodManager.class);
             if (imm != null) imm.hideSoftInputFromWindow(terminalView.getWindowToken(), 0);
             terminalView.clearFocus();
             terminalView.setVisibility(View.GONE);
         }
-        codeView.setVisibility(View.VISIBLE);
         terminalShown = false;
-        editorTab.setSelected(true);
         terminalTab.setSelected(false);
     }
 

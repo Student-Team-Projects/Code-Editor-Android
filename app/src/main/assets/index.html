@@ -55,6 +55,21 @@
             -webkit-user-select: text !important;
             user-select: text !important;
         }
+        /* The diff view replaces the editor and its toolbar while shown; it has none of the editor's pointer handlers. */
+        #diffContainer {
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+            display: none;
+        }
+        #diffMessage {
+            flex: 1;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            color: #cccccc;
+            font-size: 15px;
+        }
     </style>
 </head>
 <body>
@@ -67,6 +82,8 @@
     <button class="btn btn-suggest" onclick="editorTriggerSuggest()">Suggest</button>
 </div>
 <div id="container"></div>
+<div id="diffContainer"></div>
+<div id="diffMessage"></div>
 
 <script>
     window.onerror = function(msg, url, lineNo, columnNo, error) {
@@ -392,6 +409,66 @@
             }
         }
     }
+    // The diff shown in place of the editor; the editor's own model is left alone, so its edits and undo survive.
+    let diffEditor = null;
+    let diffModels = [];
+
+    /** Shows the diff of two base64 UTF-8 texts, or only [message] when there's none to show. */
+    function showDiff(originalB64, modifiedB64, extension, message) {
+        hideDiff();
+        setDiffShown(true);
+        if (message) {
+            const messageEl = document.getElementById('diffMessage');
+            messageEl.textContent = message;
+            messageEl.style.display = 'flex';
+            return;
+        }
+        const language = getLanguageByExtension(extension);
+        diffModels = [
+            monaco.editor.createModel(base64ToUtf8(originalB64), language),
+            monaco.editor.createModel(base64ToUtf8(modifiedB64), language),
+        ];
+        const el = document.getElementById('diffContainer');
+        el.style.display = 'block';
+        diffEditor = monaco.editor.createDiffEditor(el, {
+            readOnly: true,
+            originalEditable: false,
+            automaticLayout: true,
+            renderSideBySide: true,
+            // Inline below the width where two sides would be too narrow to read.
+            useInlineViewWhenSpaceIsLimited: true,
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            fontSize: 14,
+        });
+        diffEditor.setModel({ original: diffModels[0], modified: diffModels[1] });
+    }
+
+    /** Closes the diff and shows the editor again. */
+    function hideDiff() {
+        if (diffEditor) {
+            diffEditor.dispose();
+            diffEditor = null;
+        }
+        diffModels.forEach(m => m.dispose());
+        diffModels = [];
+        document.getElementById('diffMessage').style.display = 'none';
+        setDiffShown(false);
+    }
+
+    function setDiffShown(shown) {
+        document.getElementById('container').style.display = shown ? 'none' : '';
+        document.getElementById('toolbar').style.display = shown ? 'none' : '';
+        document.getElementById('diffContainer').style.display = 'none';
+        if (!shown && window.editor) window.editor.layout();
+    }
+
+    /** For tests: the texts the diff compares, or null when none is shown. */
+    function diffTexts() {
+        if (diffModels.length !== 2) return null;
+        return { original: diffModels[0].getValue(), modified: diffModels[1].getValue() };
+    }
+
     function editorUndo() {
         if (window.editor) {
             window.editor.trigger('keyboard', 'undo', null);

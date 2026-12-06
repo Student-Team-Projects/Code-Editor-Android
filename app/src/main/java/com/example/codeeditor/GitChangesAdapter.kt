@@ -29,6 +29,9 @@ class GitChangesAdapter(private val listener: Listener) : RecyclerView.Adapter<R
         fun discard(row: GitRow.File)
         fun stageAll()
         fun unstageAll()
+
+        /** Shows the row's diff. */
+        fun open(row: GitRow.File)
     }
 
     private var rows: List<GitRow> = emptyList()
@@ -73,6 +76,7 @@ class GitChangesAdapter(private val listener: Listener) : RecyclerView.Adapter<R
 
     private fun bindFile(view: View, row: GitRow.File) {
         val kind = row.change.kind
+        view.setOnClickListener { listener.open(row) }
         view.findViewById<TextView>(R.id.gitChangeLetter).apply {
             text = kind.letter
             setTextColor(GitColors.of(context, kind.markColor))

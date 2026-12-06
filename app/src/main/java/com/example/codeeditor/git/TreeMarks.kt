@@ -12,12 +12,7 @@ data class TreeMark(val color: MarkColor, val letter: String, val description: S
     are left out.
  */
 fun treeMarks(status: GitStatus, projectPath: String): Map<String, TreeMark> {
-    val root = status.root ?: return emptyMap()
-    val offset = when {
-        projectPath == root -> ""
-        projectPath.startsWith("$root/") -> projectPath.removePrefix("$root/") + "/"
-        else -> return emptyMap()
-    }
+    val offset = projectOffset(status.root ?: return emptyMap(), projectPath) ?: return emptyMap()
     val marks = mutableMapOf<String, TreeMark>()
     fun mark(path: String, mark: TreeMark) {
         val old = marks[path]
@@ -36,6 +31,17 @@ fun treeMarks(status: GitStatus, projectPath: String): Map<String, TreeMark> {
     }
     return marks
 }
+
+/** The project folder's path in the repository, ending in `/`, or empty at the root; null if it's outside. */
+fun projectOffset(root: String, projectPath: String): String? = when {
+    projectPath == root -> ""
+    projectPath.startsWith("$root/") -> projectPath.removePrefix("$root/") + "/"
+    else -> null
+}
+
+/** [repoPath] relative to the project folder, or null if it's outside it. */
+fun projectRelative(repoPath: String, root: String, projectPath: String): String? =
+    projectOffset(root, projectPath)?.let { offset -> repoPath.takeIf { it.startsWith(offset) }?.removePrefix(offset) }
 
 private const val FOLDER_LETTER = "•"
 

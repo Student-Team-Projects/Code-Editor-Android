@@ -197,6 +197,37 @@
                 android:id="@+id/terminal_tab"
                 style="@style/RightPanelTab"
                 android:text="@string/tab_terminal" />
+
+            <!-- A Git diff opened from the Git panel, with its actions; shown only while there is one. -->
+            <LinearLayout
+                android:id="@+id/diff_tab_group"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/diff_tab"
+                    style="@style/RightPanelTab" />
+
+                <TextView
+                    android:id="@+id/diff_open_file"
+                    style="@style/DiffTabAction"
+                    android:contentDescription="@string/diff_open_file"
+                    android:text="↗" />
+
+                <TextView
+                    android:id="@+id/diff_refresh"
+                    style="@style/DiffTabAction"
+                    android:contentDescription="@string/diff_refresh"
+                    android:text="↻" />
+
+                <TextView
+                    android:id="@+id/diff_close"
+                    style="@style/DiffTabAction"
+                    android:contentDescription="@string/diff_close"
+                    android:text="×" />
+            </LinearLayout>
         </LinearLayout>
 
         <FrameLayout

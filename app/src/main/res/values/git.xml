@@ -7,6 +7,9 @@
     <string name="git_push">Push</string>
     <string name="git_add_remote">Add remote</string>
     <string name="git_clone">Clone repository</string>
+    <string name="diff_open_file">Open file</string>
+    <string name="diff_refresh">Refresh diff</string>
+    <string name="diff_close">Close diff</string>
 
     <!-- Change colours, in the Git panel and the project tree; values-night has the dark theme's. -->
     <color name="git_added">#2E7D32</color>
@@ -23,6 +26,15 @@
         <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
         <item name="android:gravity">center</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="DiffTabAction">
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/right_panel_tab_text</item>
         <item name="android:textSize">18sp</item>
     </style>
 </resources>
