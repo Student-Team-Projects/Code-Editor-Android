@@ -14,6 +14,9 @@ class GitActionsTest {
         override suspend fun status(): GitStatus = status
         override suspend fun add(paths: List<String>) { calls += "add $paths" }
         override suspend fun addAll() { calls += "addAll" }
+        override suspend fun unstage(paths: List<String>) { calls += "unstage $paths" }
+        override suspend fun restore(paths: List<String>) { calls += "restore $paths" }
+        override suspend fun deleteUntracked(paths: List<String>) { calls += "delete $paths" }
         override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
             calls += "commit $message by ${fallbackAuthor.name}"
         }

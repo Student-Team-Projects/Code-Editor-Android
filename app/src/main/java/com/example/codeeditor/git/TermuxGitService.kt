@@ -18,22 +18,44 @@ class TermuxGitService(private val projectPath: String, private val session: Ter
     }
 
     override suspend fun status(): GitStatus {
-        val result = exec("git rev-parse --show-toplevel && git status --porcelain=v1 -z")
+        // -uall lists the files in untracked folders, rather than the folders, like JGit does.
+        val result = exec("git rev-parse --show-toplevel && git status --porcelain=v1 -z --branch -uall")
         if (result.exitCode == NOT_A_REPO_EXIT && result.stderr.contains("not a git repository")) return GitStatus.NOT_A_REPO
         result.requireSuccess()
         val root = result.stdout.substringBefore('\n')
         val changes = parsePorcelainZ(result.stdout.substringAfter('\n'))
-        return GitStatus(true, root, changes.staged, changes.unstaged)
+        return GitStatus(true, root, changes.staged, changes.unstaged, changes.branch)
     }
 
     override suspend fun add(paths: List<String>) {
         if (paths.isEmpty()) return
         // Paths are relative to the repository root, and taken literally (no globs). -A stages deletions too.
-        run(inRoot("git --literal-pathspecs add -A -- " + paths.joinToString(" ") { q(it) }))
+        run(inRoot("git --literal-pathspecs add -A -- ${quote(paths)}"))
     }
 
     override suspend fun addAll() {
         run("git add -A")
+    }
+
+    override suspend fun unstage(paths: List<String>) {
+        if (paths.isEmpty()) return
+        val quoted = quote(paths)
+        // `restore --staged` needs HEAD; before the first commit, everything staged is new, so it leaves the index.
+        run(inRoot(
+            "if git rev-parse -q --verify HEAD >/dev/null; then git --literal-pathspecs restore --staged -- $quoted; " +
+                "else git --literal-pathspecs rm -q --cached -- $quoted; fi"
+        ))
+    }
+
+    override suspend fun restore(paths: List<String>) {
+        if (paths.isEmpty()) return
+        run(inRoot("git --literal-pathspecs restore -- ${quote(paths)}"))
+    }
+
+    override suspend fun deleteUntracked(paths: List<String>) {
+        if (paths.isEmpty()) return
+        // clean leaves tracked files alone.
+        run(inRoot("git --literal-pathspecs clean -f -q -- ${quote(paths)}"))
     }
 
     override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
@@ -86,6 +108,8 @@ class TermuxGitService(private val projectPath: String, private val session: Ter
             }
             return "git ${identity}commit -m ${q(message)}"
         }
+
+        private fun quote(paths: List<String>) = paths.joinToString(" ") { q(it) }
 
         private fun inRoot(command: String) = "cd \"\$(git rev-parse --show-toplevel)\" && $command"
     }

@@ -136,6 +136,76 @@ class JGitServiceTest {
     }
 
     @Test
+    fun unstageKeepsTheWorkingTree() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("a.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+        dir.write("a.txt", "2")
+        git.add(listOf("a.txt"))
+
+        git.unstage(listOf("a.txt"))
+        val status = git.status()
+        assertEquals(emptyList<FileChange>(), status.staged)
+        assertEquals(listOf(FileChange("a.txt", ChangeKind.MODIFIED)), status.unstaged)
+        assertEquals("2", File(dir, "a.txt").readText())
+    }
+
+    @Test
+    fun unstageBeforeTheFirstCommit() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("a.txt", "1")
+        git.addAll()
+
+        git.unstage(listOf("a.txt"))
+        assertEquals(listOf(FileChange("a.txt", ChangeKind.UNTRACKED)), git.status().unstaged)
+        assertTrue(File(dir, "a.txt").exists())
+    }
+
+    @Test
+    fun restoreBringsBackTheStagedVersion_ofModifiedAndDeletedFiles() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("a.txt", "1")
+        dir.write("b.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+        dir.write("a.txt", "staged")
+        git.add(listOf("a.txt"))
+        dir.write("a.txt", "unstaged")
+        File(dir, "b.txt").delete()
+
+        git.restore(listOf("a.txt", "b.txt"))
+        assertEquals("staged", File(dir, "a.txt").readText())
+        assertEquals("1", File(dir, "b.txt").readText())
+        assertEquals(emptyList<FileChange>(), git.status().unstaged)
+    }
+
+    @Test
+    fun deleteUntracked_refusesTrackedFiles() = runBlocking {
+        val (dir, git) = repo()
+        dir.write("tracked.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+        dir.write("sub/new.txt", "1")
+
+        git.deleteUntracked(listOf("sub/new.txt"))
+        assertFalse(File(dir, "sub/new.txt").exists())
+        assertTrue(runCatching { git.deleteUntracked(listOf("tracked.txt")) }.exceptionOrNull() is GitException)
+        assertTrue(File(dir, "tracked.txt").exists())
+    }
+
+    @Test
+    fun statusNamesTheBranch_evenBeforeTheFirstCommit() = runBlocking {
+        val (dir, git) = repo()
+        assertEquals("master", git.status().branch)
+        dir.write("a.txt", "1")
+        git.addAll()
+        git.commit("first", author)
+        val id = Git.open(dir).use { g -> g.checkout().setName(g.repository.resolve("HEAD").name).call(); g.repository.resolve("HEAD").name }
+        assertEquals(id.take(7), git.status().branch)
+    }
+
+    @Test
     fun aProjectInsideARepositoryUsesIt_butNotPastTheCeiling() = runBlocking {
         val (dir, _) = repo()
         val sub = File(dir, "sub").apply { mkdirs() }

@@ -4,6 +4,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.ObjectId
 import org.eclipse.jgit.storage.file.FileBasedConfig
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
@@ -29,7 +31,10 @@ class JGitService(private val projectDir: File, private val ceiling: File? = nul
                 changes(s.removed, ChangeKind.DELETED)
             val unstaged = changes(s.modified, ChangeKind.MODIFIED) + changes(s.missing, ChangeKind.DELETED) +
                 changes(s.untracked, ChangeKind.UNTRACKED) + conflicts.map { p -> FileChange(p, ChangeKind.CONFLICT) }
-            GitStatus(true, it.repository.workTree.path, staged.sortedBy { c -> c.path }, unstaged.sortedBy { c -> c.path })
+            GitStatus(
+                true, it.repository.workTree.path, staged.sortedBy { c -> c.path }, unstaged.sortedBy { c -> c.path },
+                branch = it.repository.branch?.let { b -> if (ObjectId.isId(b)) b.take(SHORT_ID) else b },
+            )
         }
     }
 
@@ -47,6 +52,36 @@ class JGitService(private val projectDir: File, private val ceiling: File? = nul
             git.add().addFilepattern(".").call()
             // A second pass stages deletions.
             git.add().addFilepattern(".").setUpdate(true).call()
+        }
+    }
+
+    override suspend fun unstage(paths: List<String>) = io<Unit>("unstage") {
+        if (paths.isEmpty()) return@io
+        requireRepo().use { git ->
+            if (git.repository.resolve(Constants.HEAD) == null) {
+                // Before the first commit, everything staged is new: unstaging takes it out of the index.
+                git.rm().setCached(true).apply { paths.forEach { addFilepattern(it) } }.call()
+            } else {
+                git.reset().apply { paths.forEach { addPath(it) } }.call()
+            }
+        }
+    }
+
+    override suspend fun restore(paths: List<String>) = io<Unit>("restore") {
+        if (paths.isEmpty()) return@io
+        // Without a start point, checkout copies the index's version.
+        requireRepo().use { git -> git.checkout().addPaths(paths).call() }
+    }
+
+    override suspend fun deleteUntracked(paths: List<String>) = io<Unit>("delete") {
+        if (paths.isEmpty()) return@io
+        requireRepo().use { git ->
+            val untracked = git.status().apply { paths.forEach { addPath(it) } }.call().untracked
+            paths.firstOrNull { it !in untracked }?.let { throw GitException("$it is tracked by Git, so it isn't deleted.") }
+            paths.forEach { path ->
+                val file = File(git.repository.workTree, path)
+                if (!file.delete()) throw GitException("Couldn't delete $path")
+            }
         }
     }
 
@@ -120,5 +155,6 @@ class JGitService(private val projectDir: File, private val ceiling: File? = nul
 
     companion object {
         const val NOT_A_REPO = "Not a Git repository. Use init first."
+        private const val SHORT_ID = 7
     }
 }

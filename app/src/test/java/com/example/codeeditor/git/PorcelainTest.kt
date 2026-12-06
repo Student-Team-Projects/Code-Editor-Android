@@ -49,6 +49,17 @@ class PorcelainTest {
     }
 
     @Test
+    fun theBranchHeader() {
+        assertEquals(null, parsePorcelainZ(z(" M a")).branch)
+        assertEquals("main", parsePorcelainZ(z("## main")).branch)
+        assertEquals("feat/x", parsePorcelainZ(z("## feat/x...origin/feat/x [ahead 1, behind 2]", " M a")).branch)
+        assertEquals("main", parsePorcelainZ(z("## No commits yet on main")).branch)
+        assertEquals("main", parsePorcelainZ(z("## Initial commit on main")).branch)
+        assertEquals("HEAD (detached)", parsePorcelainZ(z("## HEAD (no branch)")).branch)
+        assertEquals(listOf(FileChange("a", ChangeKind.MODIFIED)), parsePorcelainZ(z("## main", " M a")).unstaged)
+    }
+
+    @Test
     fun ignoredFilesAreSkipped() {
         assertEquals(PorcelainChanges(emptyList(), emptyList()), parsePorcelainZ(z("!! build/")))
     }

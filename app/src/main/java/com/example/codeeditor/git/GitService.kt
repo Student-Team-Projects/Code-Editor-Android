@@ -14,6 +14,15 @@ interface GitService {
     suspend fun add(paths: List<String>)
     suspend fun addAll()
 
+    /** Takes [paths] out of the next commit, keeping the working tree as it is. */
+    suspend fun unstage(paths: List<String>)
+
+    /** Discards the unstaged changes to [paths]: the working tree gets the staged version back. */
+    suspend fun restore(paths: List<String>)
+
+    /** Deletes untracked files; refuses tracked ones. */
+    suspend fun deleteUntracked(paths: List<String>)
+
     /** Commits with the repository's own identity if git has one configured, otherwise with [fallbackAuthor]. */
     suspend fun commit(message: String, fallbackAuthor: GitAuthor)
 
@@ -43,6 +52,8 @@ data class GitStatus(
     val staged: List<FileChange>,
     /** Changes not staged yet, untracked files and conflicts. */
     val unstaged: List<FileChange>,
+    /** The checked-out branch, or a short commit ID when no branch is; null when [isRepo] is false. */
+    val branch: String? = null,
 ) {
     val isClean: Boolean get() = staged.isEmpty() && unstaged.isEmpty()
 

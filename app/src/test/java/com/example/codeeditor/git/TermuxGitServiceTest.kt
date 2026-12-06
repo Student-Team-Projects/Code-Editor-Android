@@ -79,6 +79,38 @@ class TermuxGitServiceTest {
     }
 
     @Test
+    fun statusReadsTheBranch_andListsFilesInUntrackedFolders() = runTest {
+        val (git, conn) = service { _, out ->
+            out.onOutput(OutputStream.STDOUT, "/r\n## main...origin/main [ahead 1]\u0000?? d/x\u0000")
+            ok()
+        }
+        val status = git.status()
+        assertEquals("main", status.branch)
+        assertEquals(listOf(FileChange("d/x", ChangeKind.UNTRACKED)), status.unstaged)
+        assertTrue(conn.requests.single().command.endsWith("--branch -uall"))
+    }
+
+    @Test
+    fun unstageWorksWithAndWithoutHead() = runTest {
+        val (git, conn) = service { _, _ -> ok() }
+        git.unstage(listOf("a.c", "old.c"))
+        val command = conn.requests.single().command
+        assertTrue(command, command.startsWith("cd \"\$(git rev-parse --show-toplevel)\" && if git rev-parse -q --verify HEAD"))
+        assertTrue(command, command.contains("then git --literal-pathspecs restore --staged -- 'a.c' 'old.c';"))
+        assertTrue(command, command.contains("else git --literal-pathspecs rm -q --cached -- 'a.c' 'old.c'; fi"))
+    }
+
+    @Test
+    fun restoreAndDeleteUntracked() = runTest {
+        val (git, conn) = service { _, _ -> ok() }
+        git.restore(listOf("a.c"))
+        git.deleteUntracked(listOf("n.c"))
+        val (restore, clean) = conn.requests.map { it.command }
+        assertTrue(restore, restore.endsWith("&& git --literal-pathspecs restore -- 'a.c'"))
+        assertTrue(clean, clean.endsWith("&& git --literal-pathspecs clean -f -q -- 'n.c'"))
+    }
+
+    @Test
     fun commitFillsInOnlyAMissingIdentity() = runTest {
         val (git, conn) = service { req, out ->
             if (req.command.startsWith("printf")) out.onOutput(OutputStream.STDOUT, "Repo Owner\n\n")
