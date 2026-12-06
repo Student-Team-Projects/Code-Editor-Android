@@ -27,7 +27,7 @@ import org.junit.runner.RunWith
 
 /**
     The workflow from Testing/Strategy.md: a new project in Termux's home, a C++ app with a Makefile,
-    compiling and running it in the terminal, then opening the project again.
+    compiling and running it in the terminal, committing it with git, then opening the project again.
     Needs the emulator from docs/testing/emulator.md, set up by scripts/e2e-setup.sh.
  */
 @Smoke
@@ -74,7 +74,21 @@ class StandardWorkflowTest {
         val transcript = terminal.run("make && ./main") { it.contains(PROGRAM_OUTPUT) }
         assertTrue("Program output missing:\n$transcript", transcript.contains(PROGRAM_OUTPUT))
 
+        commitEverything(main)
         reopenProject()
+    }
+
+    /** Termux's files go through the git CLI in Termux. */
+    private fun commitEverything(main: MainActivity) {
+        val git = GitPanel(main)
+        val inProject = "cd ${q(projectPath)} &&"
+        git.init()
+        E2e.waitUntil("the repository created") { E2e.termux("$inProject git rev-parse --show-toplevel").trim() == projectPath }
+        git.addAll()
+        E2e.waitUntil("main.cpp staged") { E2e.termux("$inProject git diff --cached --name-only").lines().contains("main.cpp") }
+        git.commit(COMMIT_MESSAGE)
+        E2e.waitUntil("the commit made") { E2e.termux("$inProject git log -1 --format=%s").trim() == COMMIT_MESSAGE }
+        assertEquals("", E2e.termux("$inProject git status --porcelain"))
     }
 
     private fun createFile(main: MainActivity, name: String, content: String) {
@@ -105,5 +119,6 @@ class StandardWorkflowTest {
 
     private companion object {
         const val PROGRAM_OUTPUT = "Hello from the E2E test"
+        const val COMMIT_MESSAGE = "Add the hello app"
     }
 }
