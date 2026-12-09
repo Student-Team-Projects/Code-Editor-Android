@@ -32,6 +32,9 @@ interface GitService {
     /** Commits with the repository's own identity if git has one configured, otherwise with [fallbackAuthor]. */
     suspend fun commit(message: String, fallbackAuthor: GitAuthor)
 
+    /** Returns the commit history log for graph visualization. */
+    suspend fun log(limit: Int = 100): List<GitLogCommit>
+
     companion object {
         /**
             The backend that can reach [path]: the git CLI in Termux for Termux's own files, which the app can't
@@ -50,6 +53,28 @@ interface GitService {
 
     enum class Backend { JGIT, TERMUX }
 }
+
+data class GitGraphSegment(
+    val fromCol: Int,
+    val toCol: Int,
+    val colorHex: String,
+    val colorInt: Int = 0xFF4FC3F7.toInt(),
+    val isTopHalf: Boolean
+)
+
+data class GitLogCommit(
+    val hash: String,
+    val fullHash: String,
+    val message: String,
+    val author: String,
+    val date: String,
+    val parentHashes: List<String>,
+    val refs: List<String>,
+    val columnIndex: Int,
+    val branchColorHex: String,
+    val branchColorInt: Int = 0xFF4FC3F7.toInt(),
+    val graphSegments: List<GitGraphSegment>
+)
 
 data class GitStatus(
     val isRepo: Boolean,

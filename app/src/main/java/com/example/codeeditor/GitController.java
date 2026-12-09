@@ -39,18 +39,27 @@ public class GitController {
 
                 @Override
                 protected void onPostExecute(String result) {
-                    Toast.makeText(mainScreen, result, Toast.LENGTH_SHORT).show();
-                    if(result.equals("Git Clone Succeeded")) {
+                    if ("Git Clone Succeeded".equals(result)) {
+                        Toast.makeText(mainScreen, "Repository cloned to Projects/" + gitName, Toast.LENGTH_LONG).show();
                         try {
                             mainScreen.setCurrentProjectPath("Projects/" + gitName);
                         } catch (Exception e) {
-                            return;
+                            Log.e("GitController", "Error opening cloned project", e);
                         }
+                    } else if (result != null && result.contains("already exists")) {
+                        Toast.makeText(mainScreen, "Project '" + gitName + "' already exists in Projects/. Opening project...", Toast.LENGTH_LONG).show();
+                        try {
+                            mainScreen.setCurrentProjectPath("Projects/" + gitName);
+                        } catch (Exception e) {
+                            Log.e("GitController", "Error opening existing project", e);
+                        }
+                    } else {
+                        Toast.makeText(mainScreen, "Clone Error: " + result, Toast.LENGTH_LONG).show();
                     }
                 }
             }.execute();
-        }catch (Exception e) {
-            Toast.makeText(mainScreen, "Clone Error", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(mainScreen, "Clone Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 

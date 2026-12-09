@@ -69,6 +69,40 @@ class TermuxGitService(private val projectPath: String, private val session: Ter
         run(commitCommand(message, fallbackAuthor, hasName = identity[0].isNotEmpty(), hasEmail = identity[1].isNotEmpty()))
     }
 
+    override suspend fun log(limit: Int): List<GitLogCommit> {
+        val result = exec(inRoot("git log --all --max-count=$limit --pretty=format:'%h|%H|%s|%an|%cr|%p|%d'"))
+        if (result.exitCode != 0) return emptyList()
+        val colors = listOf("#4FC3F7", "#81C784", "#FFB74D", "#BA68C8", "#FF8A65")
+        val lines = result.stdout.lines().filter { it.isNotBlank() }
+        return lines.mapIndexed { index, line ->
+            val parts = line.split('|')
+            val hash = parts.getOrNull(0) ?: ""
+            val fullHash = parts.getOrNull(1) ?: ""
+            val message = parts.getOrNull(2) ?: ""
+            val author = parts.getOrNull(3) ?: ""
+            val date = parts.getOrNull(4) ?: ""
+            val parents = parts.getOrNull(5)?.split(' ')?.filter { it.isNotBlank() } ?: emptyList()
+            val refsStr = parts.getOrNull(6)?.trim()?.removePrefix("(")?.removeSuffix(")") ?: ""
+            val refs = refsStr.split(',').map { it.trim() }.filter { it.isNotBlank() }
+
+            GitLogCommit(
+                hash = hash,
+                fullHash = fullHash,
+                message = message,
+                author = author,
+                date = date,
+                parentHashes = parents,
+                refs = refs,
+                columnIndex = 0,
+                branchColorHex = colors[index % colors.size],
+                graphSegments = listOf(
+                    GitGraphSegment(0, 0, colors[index % colors.size], 0xFF4FC3F7.toInt(), true),
+                    GitGraphSegment(0, 0, colors[index % colors.size], 0xFF4FC3F7.toInt(), false)
+                )
+            )
+        }
+    }
+
     private suspend fun run(command: String): String = exec(command).requireSuccess().stdout
 
     private suspend fun exec(command: String): Output {

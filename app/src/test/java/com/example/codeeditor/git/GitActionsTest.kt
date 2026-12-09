@@ -23,6 +23,7 @@ class GitActionsTest {
         override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
             calls += "commit $message by ${fallbackAuthor.name}"
         }
+        override suspend fun log(limit: Int): List<GitLogCommit> = emptyList()
     }
 
     private val shown = mutableListOf<String>()

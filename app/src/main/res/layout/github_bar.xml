@@ -36,6 +36,40 @@
             android:textSize="22sp" />
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/gitTabHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <Button
+            android:id="@+id/btnTabChanges"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:padding="0dp"
+            android:text="Changes"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="12sp"
+            app:cornerRadius="4dp" />
+
+        <Button
+            android:id="@+id/btnTabLog"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:padding="0dp"
+            android:text="Git Log"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="12sp"
+            app:cornerRadius="4dp" />
+    </LinearLayout>
+
     <EditText
         android:id="@+id/gitCommitMessage"
         android:layout_width="match_parent"
@@ -65,9 +99,25 @@
         android:visibility="gone"
         app:cornerRadius="0dp" />
 
+    <Button
+        android:id="@+id/btnGitClone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/git_clone"
+        android:textColor="?attr/colorOnPrimary"
+        android:layout_marginTop="4dp"
+        app:cornerRadius="0dp" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/gitChanges"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/gitLogList"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
 </LinearLayout>

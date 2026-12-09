@@ -129,6 +129,25 @@ class GitActions(
         }
     }
 
+    fun fetchLog(show: Consumer<List<GitLogCommit>>) {
+        val path = when (val target = project()) {
+            GitProject.None -> return show.accept(emptyList())
+            GitProject.NotLocal -> return show.accept(emptyList())
+            is GitProject.Local -> target.path
+        }
+        scope.launch {
+            val list = try {
+                lock.withLock {
+                    val service = serviceFor(path)
+                    service.log(100)
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            show.accept(list)
+        }
+    }
+
     /** Runs [action], whose result is a message to show, if any, then publishes the new state. */
     private fun launch(action: suspend (GitService, String) -> String?) {
         val path = when (val target = project()) {

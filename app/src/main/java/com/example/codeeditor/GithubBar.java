@@ -30,13 +30,19 @@ import com.example.codeeditor.git.GitRow;
  */
 public class GithubBar<T> extends MiddleBar<T> {
 
-    // Set in init(), which runs from the super constructor: initializers here would run after it and undo that.
     private TextView summary;
     private EditText message;
     private Button commit;
     private Button initRepo;
+    private Button btnGitClone;
+    private Button btnTabChanges;
+    private Button btnTabLog;
+    private RecyclerView listChanges;
+    private RecyclerView listLog;
     private GitChangesAdapter changes;
+    private com.example.codeeditor.git.GitLogAdapter logAdapter;
     private GitPanelState state;
+    private boolean isLogTabActive = false;
 
     public GithubBar(@NonNull Context context) {
         super(context);
@@ -57,8 +63,16 @@ public class GithubBar<T> extends MiddleBar<T> {
         message = findViewById(R.id.gitCommitMessage);
         commit = findViewById(R.id.btnGitCommit);
         initRepo = findViewById(R.id.btnGitInit);
-        RecyclerView list = findViewById(R.id.gitChanges);
-        list.setLayoutManager(new LinearLayoutManager(context));
+        btnGitClone = findViewById(R.id.btnGitClone);
+        btnTabChanges = findViewById(R.id.btnTabChanges);
+        btnTabLog = findViewById(R.id.btnTabLog);
+        listChanges = findViewById(R.id.gitChanges);
+        listLog = findViewById(R.id.gitLogList);
+
+        listChanges.setLayoutManager(new LinearLayoutManager(context));
+        listLog.setLayoutManager(new LinearLayoutManager(context));
+        logAdapter = new com.example.codeeditor.git.GitLogAdapter();
+        listLog.setAdapter(logAdapter);
 
         message.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -70,12 +84,11 @@ public class GithubBar<T> extends MiddleBar<T> {
 
         if (!(context instanceof MainActivity)) {
             changes = new GitChangesAdapter(new NoActions());
-            list.setAdapter(changes);
+            listChanges.setAdapter(changes);
             show(new GitPanelState.Unavailable(GitActions.NO_PROJECT));
             return;
         }
         MainActivity main = (MainActivity) context;
-        // The activity creates its GitActions after this view, so look them up on use.
         changes = new GitChangesAdapter(new GitChangesAdapter.Listener() {
             @Override public void stage(@NonNull GitRow.File row) { main.getGit().stage(row); }
             @Override public void unstage(@NonNull GitRow.File row) { main.getGit().unstage(row); }
@@ -84,11 +97,52 @@ public class GithubBar<T> extends MiddleBar<T> {
             @Override public void unstageAll() { main.getGit().unstageAll(); }
             @Override public void open(@NonNull GitRow.File row) { main.openDiff(row); }
         });
-        list.setAdapter(changes);
+        listChanges.setAdapter(changes);
+
+        btnTabChanges.setOnClickListener(v -> switchTab(main, false));
+        btnTabLog.setOnClickListener(v -> switchTab(main, true));
+
         commit.setOnClickListener(v -> main.getGit().commit(message.getText().toString(), () -> message.setText("")));
         initRepo.setOnClickListener(v -> main.getGit().init());
+        if (btnGitClone != null) {
+            btnGitClone.setOnClickListener(v -> {
+                main.disableMainLayout();
+                GitCloneController.setEnabled(main);
+            });
+        }
         findViewById(R.id.btnGitMore).setOnClickListener(v -> showMore(main, v));
         show(new GitPanelState.Unavailable(GitActions.NO_PROJECT));
+    }
+
+    private void switchTab(MainActivity main, boolean logTab) {
+        isLogTabActive = logTab;
+        updateTabViews();
+        if (logTab && main.getGit() != null) {
+            main.getGit().fetchLog(commits -> main.runOnUiThread(() -> logAdapter.submitList(commits)));
+        }
+    }
+
+    private void updateTabViews() {
+        boolean repo = state instanceof GitPanelState.Repo;
+        if (btnTabChanges != null && btnTabLog != null) {
+            btnTabChanges.setAlpha(isLogTabActive ? 0.5f : 1.0f);
+            btnTabLog.setAlpha(isLogTabActive ? 1.0f : 0.5f);
+        }
+        if (isLogTabActive) {
+            message.setVisibility(GONE);
+            commit.setVisibility(GONE);
+            initRepo.setVisibility(GONE);
+            if (btnGitClone != null) btnGitClone.setVisibility(GONE);
+            listChanges.setVisibility(GONE);
+            listLog.setVisibility(VISIBLE);
+        } else {
+            message.setVisibility(repo ? VISIBLE : GONE);
+            commit.setVisibility(repo ? VISIBLE : GONE);
+            initRepo.setVisibility(state == GitPanelState.NotARepo.INSTANCE ? VISIBLE : GONE);
+            if (btnGitClone != null) btnGitClone.setVisibility(VISIBLE);
+            listChanges.setVisibility(VISIBLE);
+            listLog.setVisibility(GONE);
+        }
     }
 
     /** Shows the project's Git state; the activity calls this after every refresh. */
@@ -96,10 +150,7 @@ public class GithubBar<T> extends MiddleBar<T> {
         this.state = state;
         summary.setText(state.getSummary());
         changes.submit(state.getRows());
-        boolean repo = state instanceof GitPanelState.Repo;
-        message.setVisibility(repo ? VISIBLE : GONE);
-        commit.setVisibility(repo ? VISIBLE : GONE);
-        initRepo.setVisibility(state == GitPanelState.NotARepo.INSTANCE ? VISIBLE : GONE);
+        updateTabViews();
         updateCommitButton();
     }
 

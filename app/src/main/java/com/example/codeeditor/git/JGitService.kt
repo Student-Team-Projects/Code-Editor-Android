@@ -134,6 +134,142 @@ class JGitService(private val projectDir: File, private val ceiling: File? = nul
         }
     }
 
+    override suspend fun log(limit: Int): List<GitLogCommit> = io("log") {
+        val git = open() ?: return@io emptyList()
+        git.use {
+            val repo = it.repository
+            val head = repo.resolve(Constants.HEAD) ?: return@io emptyList()
+
+            val allRefs = try {
+                repo.refDatabase.refs.groupBy { r -> r.objectId?.name }
+            } catch (e: Exception) {
+                emptyMap()
+            }
+
+            val revList = try {
+                it.log().add(head).setMaxCount(limit).call().toList()
+            } catch (e: Exception) {
+                emptyList()
+            }
+
+            val colorsHex = listOf("#4FC3F7", "#81C784", "#FFB74D", "#BA68C8", "#FF8A65", "#4DD0E1", "#AED581", "#F48FB1")
+            val colorsInt = listOf(
+                0xFF4FC3F7.toInt(),
+                0xFF81C784.toInt(),
+                0xFFFFB74D.toInt(),
+                0xFFBA68C8.toInt(),
+                0xFFFF8A65.toInt(),
+                0xFF4DD0E1.toInt(),
+                0xFFAED581.toInt(),
+                0xFFF48FB1.toInt()
+            )
+            data class Lane(var hash: String, val colorIdx: Int)
+            val activeLanes = mutableListOf<Lane>()
+            var nextColorIdx = 0
+            val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+
+            revList.map { rev ->
+                val refNames = allRefs[rev.id.name]?.map { ref ->
+                    Repository.shortenRefName(ref.name)
+                } ?: emptyList()
+
+                val shortHash = rev.name.take(SHORT_ID)
+                val parents = rev.parents.map { p -> p.name.take(SHORT_ID) }
+
+                // 1. Find or assign lane for this commit
+                var laneIdx = activeLanes.indexOfFirst { l -> l.hash == shortHash }
+                if (laneIdx == -1) {
+                    laneIdx = activeLanes.indexOfFirst { l -> l.hash.isEmpty() }
+                    if (laneIdx == -1) {
+                        laneIdx = activeLanes.size
+                        activeLanes.add(Lane(shortHash, nextColorIdx++))
+                    } else {
+                        activeLanes[laneIdx] = Lane(shortHash, nextColorIdx++)
+                    }
+                }
+
+                val commitCol = laneIdx
+                val commitColorHex = colorsHex[activeLanes[laneIdx].colorIdx % colorsHex.size]
+                val commitColorInt = colorsInt[activeLanes[laneIdx].colorIdx % colorsInt.size]
+                val segments = mutableListOf<GitGraphSegment>()
+
+                // 2. Incoming lines from top (Y=0 to centerY)
+                activeLanes.indices.forEach { k ->
+                    val lane = activeLanes[k]
+                    if (lane.hash.isNotEmpty()) {
+                        val colorH = colorsHex[lane.colorIdx % colorsHex.size]
+                        val colorI = colorsInt[lane.colorIdx % colorsInt.size]
+                        segments.add(GitGraphSegment(k, k, colorH, colorI, isTopHalf = true))
+                    }
+                }
+
+                // 3. Process parents for outgoing lines
+                if (parents.isEmpty()) {
+                    // Root commit: branch ends here!
+                    activeLanes[commitCol].hash = ""
+                } else {
+                    // Primary parent inherits this column
+                    activeLanes[commitCol].hash = parents[0]
+
+                    // Secondary parents (merges) get new or existing columns
+                    for (i in 1 until parents.size) {
+                        val pHash = parents[i]
+                        var pLane = activeLanes.indexOfFirst { l -> l.hash == pHash }
+                        if (pLane == -1) {
+                            pLane = activeLanes.indexOfFirst { l -> l.hash.isEmpty() }
+                            if (pLane == -1) {
+                                pLane = activeLanes.size
+                                activeLanes.add(Lane(pHash, nextColorIdx++))
+                            } else {
+                                activeLanes[pLane] = Lane(pHash, nextColorIdx++)
+                            }
+                        }
+                    }
+                }
+
+                // 4. Outgoing lines to bottom (centerY to Y=height)
+                activeLanes.indices.forEach { k ->
+                    val lane = activeLanes[k]
+                    if (lane.hash.isNotEmpty()) {
+                        val colorH = colorsHex[lane.colorIdx % colorsHex.size]
+                        val colorI = colorsInt[lane.colorIdx % colorsInt.size]
+                        if (k == commitCol && parents.size > 1) {
+                            parents.forEach { pHash ->
+                                val pLane = activeLanes.indexOfFirst { l -> l.hash == pHash }
+                                if (pLane != -1) {
+                                    val pColorH = colorsHex[activeLanes[pLane].colorIdx % colorsHex.size]
+                                    val pColorI = colorsInt[activeLanes[pLane].colorIdx % colorsInt.size]
+                                    segments.add(GitGraphSegment(commitCol, pLane, pColorH, pColorI, isTopHalf = false))
+                                }
+                            }
+                        } else {
+                            segments.add(GitGraphSegment(k, k, colorH, colorI, isTopHalf = false))
+                        }
+                    }
+                }
+
+                // Trim trailing empty lanes
+                while (activeLanes.isNotEmpty() && activeLanes.last().hash.isEmpty()) {
+                    activeLanes.removeAt(activeLanes.size - 1)
+                }
+
+                GitLogCommit(
+                    hash = shortHash,
+                    fullHash = rev.name,
+                    message = rev.shortMessage ?: "",
+                    author = rev.authorIdent?.name ?: "Unknown",
+                    date = dateFormat.format(rev.authorIdent?.`when` ?: java.util.Date()),
+                    parentHashes = parents,
+                    refs = refNames,
+                    columnIndex = commitCol,
+                    branchColorHex = commitColorHex,
+                    branchColorInt = commitColorInt,
+                    graphSegments = segments.distinct()
+                )
+            }
+        }
+    }
+
     /** Needs the network, so only this backend has it, and it isn't part of [GitService]. */
     suspend fun push(username: String?, password: String?) = io<Unit>("push") {
         requireRepo().use { git ->
