@@ -2,6 +2,10 @@ package com.example.codeeditor.e2e
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.SystemClock
+import android.util.Base64
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -66,6 +70,38 @@ class EditorInputTest {
         E2e.waitUntil("the editor scrolled") { E2e.evalEditor(main, "editor.getScrollTop() > 0") == "true" }
         Thread.sleep(SETTLE_MS)
         assertEquals("the selection after two swipes", "true", E2e.evalEditor(main, "editor.getSelection().isEmpty()"))
+    }
+
+    @Test
+    fun theMouseWheelScrollsTheDiff() {
+        val long = Base64.encodeToString((1..400).joinToString("\n") { "line $it" }.toByteArray(), Base64.NO_WRAP)
+        E2e.evalEditor(main, "showDiff('$long', '$long', 'txt', null); true")
+        E2e.waitUntil("the diff shown") { E2e.evalEditor(main, "diffTexts() !== null") == "true" }
+
+        val (x, y) = pageToScreen(300.0, 300.0)
+        repeat(5) { wheelDown(x, y) }
+
+        E2e.waitUntil("the diff scrolled") {
+            E2e.evalEditor(main, "diffEditor.getModifiedEditor().getScrollTop() > 0") == "true"
+        }
+        E2e.evalEditor(main, "hideDiff(); true")
+    }
+
+    /** One notch of a mouse wheel at [x], [y] on the screen. */
+    private fun wheelDown(x: Int, y: Int) {
+        val pointer = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val coords = MotionEvent.PointerCoords().apply {
+            this.x = x.toFloat()
+            this.y = y.toFloat()
+            setAxisValue(MotionEvent.AXIS_VSCROLL, -1f)
+        }
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(
+            now, now, MotionEvent.ACTION_SCROLL, 1, arrayOf(pointer), arrayOf(coords),
+            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
+        )
+        InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true)
+        event.recycle()
     }
 
     /** Taps the page's toolbar button labelled [label] where it is on the screen. */
