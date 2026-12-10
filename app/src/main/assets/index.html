@@ -263,7 +263,10 @@
             }
         }, { passive: false });
 
+        // Touch is left to Monaco (tap = cursor, drag = scroll): a finger drag here selected the
+        // text scrolling under it, and the next keystroke replaced that selection.
         containerEl.addEventListener('pointerdown', function(e) {
+            if (e.pointerType === 'touch') return;
             isMouseDown = true;
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;

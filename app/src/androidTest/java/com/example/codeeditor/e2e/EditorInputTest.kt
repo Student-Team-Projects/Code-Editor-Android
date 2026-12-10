@@ -11,6 +11,7 @@ import com.example.codeeditor.MainActivity
 import com.example.codeeditor.R
 import org.json.JSONArray
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +53,21 @@ class EditorInputTest {
         E2e.waitUntil("the clipboard pasted over the selection") { E2e.editorText(main) == "XYZ" }
     }
 
+    @Test
+    fun aFingerSwipeScrollsWithoutSelecting() {
+        E2e.setEditorText(main, (1..400).joinToString("\n") { "line $it of a long file" })
+        E2e.evalEditor(main, "editor.setPosition({ lineNumber: 1, column: 1 }); editor.setScrollTop(0); true")
+
+        val (x, top) = pageToScreen(300.0, 120.0)
+        val bottom = pageToScreen(300.0, 420.0).second
+        device.swipe(x, bottom, x, top, 20)
+        device.swipe(x, bottom, x, top, 20)
+
+        E2e.waitUntil("the editor scrolled") { E2e.evalEditor(main, "editor.getScrollTop() > 0") == "true" }
+        Thread.sleep(SETTLE_MS)
+        assertEquals("the selection after two swipes", "true", E2e.evalEditor(main, "editor.getSelection().isEmpty()"))
+    }
+
     /** Taps the page's toolbar button labelled [label] where it is on the screen. */
     private fun tapToolbar(label: String) {
         val json = E2e.evalEditor(
@@ -75,5 +91,10 @@ class EditorInputTest {
         val origin = IntArray(2).also { webView.getLocationOnScreen(it) }
         val density = main.resources.displayMetrics.density
         Pair(origin[0] + (x * density).toInt(), origin[1] + (y * density).toInt())
+    }
+
+    private companion object {
+        /** Long enough for a late pointermove after the swipe. */
+        const val SETTLE_MS = 500L
     }
 }
