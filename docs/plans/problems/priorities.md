@@ -1,6 +1,6 @@
 # Open problems by priority
 
-As of `feat/git-log` @ `6c8996d`. Conventions: [strategy-agent.md](strategy-agent.md). Branches: [../general/stage-1-agent.md](../general/stage-1-agent.md).
+As of `feat/git-log` @ `6c8996d`, minus what `feat/git-log` fixed since. Conventions: [strategy-agent.md](strategy-agent.md). Branches: [../general/stage-1-agent.md](../general/stage-1-agent.md).
 
 ## Files
 
@@ -12,15 +12,14 @@ As of `feat/git-log` @ `6c8996d`. Conventions: [strategy-agent.md](strategy-agen
 
 | # | Problem | Severity | Planned in |
 | --- | --- | --- | --- |
-| 1 | [DiffTabShowsNoDiff](open/diff-tab-shows-no-diff.md) | major (regression) | — |
-| 2 | [GitLogLaneNeverCloses](open/git-log-lane-never-closes.md) | minor | — |
-| 3 | [GitLogCommitsOutOfOrder](open/git-log-commits-out-of-order.md) | minor | — |
-| 4 | [GitLogNotRefreshed](open/git-log-not-refreshed.md) | minor | — |
-| 5 | [GitLogErrorsHidden](open/git-log-errors-hidden.md) | minor | — |
-| 6 | [GitLogTermuxDiffers](open/git-log-termux-differs.md) | minor | — |
-| 7 | [GitLogAnnotatedTagsMissing](open/git-log-annotated-tags-missing.md) | minor | — |
-| 8 | [GitLogGraphGaps](open/git-log-graph-gaps.md) | minor (cosmetic) | — |
-| 9 | [GitLogStrayLineStubs](open/git-log-stray-line-stubs.md) | minor (cosmetic) | — |
+| 1 | [GitLogLaneNeverCloses](open/git-log-lane-never-closes.md) | minor | — |
+| 2 | [GitLogCommitsOutOfOrder](open/git-log-commits-out-of-order.md) | minor | — |
+| 3 | [GitLogNotRefreshed](open/git-log-not-refreshed.md) | minor | — |
+| 4 | [GitLogErrorsHidden](open/git-log-errors-hidden.md) | minor | — |
+| 5 | [GitLogTermuxDiffers](open/git-log-termux-differs.md) | minor | — |
+| 6 | [GitLogAnnotatedTagsMissing](open/git-log-annotated-tags-missing.md) | minor | — |
+| 7 | [GitLogGraphGaps](open/git-log-graph-gaps.md) | minor (cosmetic) | — |
+| 8 | [GitLogStrayLineStubs](open/git-log-stray-line-stubs.md) | minor (cosmetic) | — |
 
 ## UI
 
@@ -33,15 +32,12 @@ As of `feat/git-log` @ `6c8996d`. Conventions: [strategy-agent.md](strategy-agen
 
 | # | Problem | Severity | Planned in |
 | --- | --- | --- | --- |
-| 1 | [TouchScrollSelects](open/touch-scroll-selects.md) | data loss (regression) | — |
-| 2 | [NoUndoOrPasteWithoutKeyboard](open/no-undo-or-paste-without-keyboard.md) | major | — |
-| 3 | [LongPressDesktopMenu](open/long-press-desktop-menu.md) | major (no touch selection) | — |
-| 4 | [EnterAcceptsSuggestion](open/enter-accepts-suggestion.md) | major | — |
-| 5 | [KeyboardOnEveryTouch](open/keyboard-on-every-touch.md) | minor | — |
-| 6 | [StateCarriedToNextFile](open/state-carried-to-next-file.md) | minor | — |
-| 7 | [WheelInDiffScrollsHiddenEditor](open/wheel-in-diff-scrolls-hidden-editor.md) | minor | — |
-| 8 | [LargeEditorPayloads](open/large-editor-payloads.md) | minor | — |
-| 9 | [LongLinesNoHighlighting](open/long-lines-no-highlighting.md) | minor | — |
+| 1 | [LongPressDesktopMenu](open/long-press-desktop-menu.md) | major (no touch selection) | — |
+| 2 | [EnterAcceptsSuggestion](open/enter-accepts-suggestion.md) | major | — |
+| 3 | [KeyboardOnEveryTouch](open/keyboard-on-every-touch.md) | minor | — |
+| 4 | [StateCarriedToNextFile](open/state-carried-to-next-file.md) | minor | — |
+| 5 | [LargeEditorPayloads](open/large-editor-payloads.md) | minor | — |
+| 6 | [LongLinesNoHighlighting](open/long-lines-no-highlighting.md) | minor | — |
 
 ## Terminal
 
