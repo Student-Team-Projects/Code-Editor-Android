@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 import java.util.function.Consumer
 
@@ -23,7 +24,11 @@ class GitActionsTest {
         override suspend fun commit(message: String, fallbackAuthor: GitAuthor) {
             calls += "commit $message by ${fallbackAuthor.name}"
         }
-        override suspend fun log(limit: Int): List<GitLogCommit> = emptyList()
+        var history = emptyList<GitLogCommit>()
+        override suspend fun log(limit: Int): List<GitLogCommit> {
+            calls += "log $limit"
+            return history
+        }
     }
 
     private val shown = mutableListOf<String>()
@@ -217,5 +222,40 @@ class GitActionsTest {
         repeat(3) { actions.refresh() }
         advanceUntilIdle()
         assertEquals(listOf(GitPanelState.Unavailable(TermuxGitService.NOT_CONNECTED)), states)
+    }
+
+    private fun commitNamed(message: String) =
+        GitLogCommit(message, message, message, "Ann", "now", emptyList(), emptyList(), 0, "#4FC3F7", graphSegments = emptyList())
+
+    @Test
+    fun theLogNeedsALocalProject() = runTest {
+        val logs = mutableListOf<List<GitLogCommit>>()
+        actions(FakeGit(repo), GitProject.None).fetchLog { logs += it }
+        actions(FakeGit(repo), GitProject.NotLocal).fetchLog { logs += it }
+        advanceUntilIdle()
+        assertEquals(listOf(emptyList<GitLogCommit>(), emptyList()), logs)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun theLogHasTheLast100Commits_withoutSaving() = runTest {
+        val git = FakeGit(repo).apply { history = listOf(commitNamed("second"), commitNamed("first")) }
+        val logs = mutableListOf<List<GitLogCommit>>()
+        actions(git).fetchLog { logs += it }
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("second", "first")), logs.map { log -> log.map { it.message } })
+        assertEquals(listOf("log 100"), git.calls)
+        assertEquals(listOf("service /p"), events)
+    }
+
+    @Ignore("A failing log looks like an empty one: see docs/plans/problems/open/git-log-errors-hidden.md")
+    @Test
+    fun aFailedLogIsShown() = runTest {
+        val git = object : GitService by FakeGit(repo) {
+            override suspend fun log(limit: Int): List<GitLogCommit> = throw GitException(TermuxGitService.NOT_CONNECTED)
+        }
+        actions(git).fetchLog { }
+        advanceUntilIdle()
+        assertEquals(listOf(TermuxGitService.NOT_CONNECTED), shown)
     }
 }

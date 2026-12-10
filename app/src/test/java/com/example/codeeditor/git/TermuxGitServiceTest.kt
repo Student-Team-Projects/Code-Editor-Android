@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 
 class TermuxGitServiceTest {
@@ -158,5 +159,53 @@ class TermuxGitServiceTest {
             "git -c user.name='A B' -c user.email='e' commit -m 'msg'",
             TermuxGitService.commitCommand("msg", GitAuthor("A B", "e"), hasName = false, hasEmail = false)
         )
+    }
+
+    @Test
+    fun logParsesEachLine_fromEveryBranch() = runTest {
+        val (git, conn) = service { _, out ->
+            out.onOutput(
+                OutputStream.STDOUT,
+                "b2c3d4e|b2c3d4e0000|merge it|Bob|2 hours ago|a1b2c3d f6e5d4c| (HEAD -> main, tag: v1)\n" +
+                    "a1b2c3d|a1b2c3d0000|first|Ann|3 days ago||"
+            )
+            ok()
+        }
+        val log = git.log(50)
+        assertTrue(conn.requests.single().command, conn.requests.single().command.contains("git log --all --max-count=50 "))
+        assertEquals(listOf("b2c3d4e", "a1b2c3d"), log.map { it.hash })
+        assertEquals(listOf("b2c3d4e0000", "a1b2c3d0000"), log.map { it.fullHash })
+        assertEquals(listOf("merge it", "first"), log.map { it.message })
+        assertEquals(listOf("Bob", "Ann"), log.map { it.author })
+        assertEquals(listOf("2 hours ago", "3 days ago"), log.map { it.date })
+        assertEquals(listOf(listOf("a1b2c3d", "f6e5d4c"), emptyList()), log.map { it.parentHashes })
+        assertEquals(listOf(listOf("HEAD -> main", "tag: v1"), emptyList()), log.map { it.refs })
+    }
+
+    @Test
+    fun logIsEmptyWhenGitFails_beforeTheFirstCommit() = runTest {
+        val (git, _) = service { _, out ->
+            out.onOutput(OutputStream.STDERR, "fatal: your current branch 'main' does not have any commits yet\n")
+            ExecResult(128, null, false)
+        }
+        assertEquals(emptyList<GitLogCommit>(), git.log(100))
+    }
+
+    @Test
+    fun logNeedsAConnection() = runTest {
+        val git = TermuxGitService(project, testSession())
+        assertEquals(TermuxGitService.NOT_CONNECTED, runCatching { git.log(100) }.exceptionOrNull()?.message)
+    }
+
+    @Ignore("A '|' in a subject cuts it: see docs/plans/problems/open/git-log-termux-pipe-in-subject.md")
+    @Test
+    fun logKeepsAPipeInTheSubject() = runTest {
+        val (git, _) = service { _, out ->
+            out.onOutput(OutputStream.STDOUT, "a1b2c3d|a1b2c3d0000|fix a | b|Ann|now||")
+            ok()
+        }
+        val commit = git.log(100).single()
+        assertEquals("fix a | b", commit.message)
+        assertEquals("Ann", commit.author)
     }
 }
