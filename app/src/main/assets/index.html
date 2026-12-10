@@ -18,6 +18,35 @@
             -webkit-user-select: text !important;
             user-select: text !important;
         }
+        #toolbar {
+            height: 36px;
+            background-color: #2d2d2d;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            border-bottom: 1px solid #3c3c3c;
+            user-select: none;
+            -webkit-user-select: none;
+            box-sizing: border-box;
+        }
+        .btn {
+            background: transparent;
+            border: none;
+            color: #cccccc;
+            font-size: 13px;
+            padding: 6px 12px;
+            cursor: pointer;
+            border-radius: 4px;
+            outline: none;
+        }
+        .btn:hover, .btn:active {
+            background-color: #3e3e42;
+            color: #ffffff;
+        }
+        .btn-suggest {
+            color: #4fc3f7;
+            font-weight: bold;
+        }
         #container {
             flex: 1;
             width: 100%;
@@ -27,7 +56,7 @@
             -webkit-user-select: text !important;
             user-select: text !important;
         }
-        /* The diff view replaces the editor while shown; it has none of the editor's pointer handlers. */
+        /* The diff view replaces the editor and its toolbar while shown; it has none of the editor's pointer handlers. */
         #diffContainer {
             flex: 1;
             width: 100%;
@@ -45,6 +74,14 @@
     </style>
 </head>
 <body>
+<div id="toolbar">
+    <button class="btn" onclick="editorUndo()">Undo</button>
+    <button class="btn" onclick="editorRedo()">Redo</button>
+    <button class="btn" onclick="editorSelectAll()">Select All</button>
+    <button class="btn" onclick="editorCopy()">Copy</button>
+    <button class="btn" onclick="editorPasteFromClipboard()">Paste</button>
+    <button class="btn btn-suggest" onclick="editorTriggerSuggest()">Suggest</button>
+</div>
 <div id="container"></div>
 <div id="diffContainer"></div>
 <div id="diffMessage"></div>
