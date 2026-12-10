@@ -8,7 +8,7 @@
 ## Shared root causes (editor)
 
 - **The custom pointer handler** in `index.html` (`pointerdown`/`pointermove` on `#container`, `touch-action: none`, `selectstart` preventDefault) fights Monaco's own mouse and touch handling.
-  - Since `4c5921c` it ignores touch, but it still handles mouse and pen, and `selectstart` is still prevented.
+  - `4c5921c` made it ignore touch; `6c8996d` (`feat/git-log`) rewrote it to handle touch again ([TouchScrollSelects](open/touch-scroll-selects.md)), added auto-scroll while dragging, and added a window-wide `wheel` handler ([WheelInDiffScrollsHiddenEditor](open/wheel-in-diff-scrolls-hidden-editor.md)). `selectstart` is still prevented.
   - It causes [LongPressDesktopMenu](open/long-press-desktop-menu.md) and [DragSelectNoAutoscroll](open/drag-select-no-autoscroll.md), and possibly the mouse side of [DoubleTapWrongWord](open/double-tap-wrong-word.md).
   - Fix idea: remove it and rely on Monaco, adding only what's missing.
 - **One Monaco model for every file.** `setEditorValueFromAndroid` calls `setValue` on the same model and carries the view state over ([StateCarriedToNextFile](open/state-carried-to-next-file.md)).
@@ -26,4 +26,4 @@ What worked:
 - nested folders;
 - syntax highlighting, and the JS/TS worker's suggestions.
 
-"Scrolling breaks with a lot of text" didn't reproduce as broken scrolling. The real causes were [TouchScrollSelects](closed/touch-scroll-selects.md) and [StateCarriedToNextFile](open/state-carried-to-next-file.md).
+"Scrolling breaks with a lot of text" didn't reproduce as broken scrolling. The real causes were [TouchScrollSelects](open/touch-scroll-selects.md) and [StateCarriedToNextFile](open/state-carried-to-next-file.md).

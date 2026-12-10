@@ -3,7 +3,7 @@
 **Severity:** data loss. This is probably what "scrolling breaks with a lot of text" feels like.
 
 **Found:** `monaco-editor` @ `47f8a05`.
-**Resolution:** fixed in `4c5921c` ("fix: finger scrolling"): the custom pointer handler ignores touch. Checked by reading the code, not on a device. No regression test yet; candidate for the input-level E2E tests ([../../testing/e2e-recommendations.md](../../testing/e2e-recommendations.md)). The keyboard still opens on every touch: [../open/keyboard-on-every-touch.md](../open/keyboard-on-every-touch.md).
+**Status @ `feat/git-log` `6c8996d`:** applies again (regression). `4c5921c` fixed it by ignoring touch in the custom pointer handler; `6c8996d` rewrote the handler without that check. Reproduced on the emulator: two swipes in `Big.java` selected lines 43–45, and `input text Q` replaced them, which autosave then wrote to disk. No regression test yet: a candidate for the input-level E2E tests ([../../testing/e2e-recommendations.md](../../testing/e2e-recommendations.md)). The keyboard also opens on every touch: [keyboard-on-every-touch.md](keyboard-on-every-touch.md).
 
 ## Reproduction
 1. Open `Big.java` and swipe up in the editor with a finger.

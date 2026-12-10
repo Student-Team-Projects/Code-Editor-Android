@@ -4,6 +4,7 @@
 
 **Found:** `monaco-editor` @ `47f8a05`.
 **Status @ `UI` `1d1e68c`:** still applies (the custom `pointermove` handler is still active for the mouse).
+**Status @ `feat/git-log` `6c8996d`:** needs re-verification. `6c8996d` scrolls while the pointer is within 40 px of the editor's top or bottom edge.
 
 ## Reproduction
 `adb shell input mouse swipe 1000 500 1700 1500 2500`: drag from line 12 to below the editor's bottom edge (into the bottom toolbar).

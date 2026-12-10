@@ -17,8 +17,12 @@ Fills gaps in [strategy.md](strategy.md).
 
 1. `git mv open/X.md closed/X.md`.
 2. Add `**Resolution:**`: the fixing commit, or "no longer applies" and why; how it was checked (on a device, or by reading the code); and the regression test, or why there is none.
-3. Remove the problem from [priorities.md](priorities.md).
+3. Remove the problem from [priorities.md](priorities.md). If a test pins it (`@Ignore` naming the problem's file), remove the `@Ignore`.
 4. Update the links to it: `grep -rn "X.md" ..` from this directory.
+
+## Reopening
+
+A closed problem that comes back moves to `open/` again, with a `**Status @ …:**` line in place of its Resolution that names the commit that brought it back.
 
 ## priorities.md
 

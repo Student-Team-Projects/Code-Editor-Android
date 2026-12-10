@@ -9,7 +9,7 @@
 Long-press (800 ms) on a word in `Big.java`.
 → Monaco's small desktop context menu appears (Change All Occurrences, Cut, Copy, Paste, Command Palette).
 No word gets selected and no Android selection handles or action mode appear.
-Since `4c5921c` a touch drag only scrolls ([../closed/touch-scroll-selects.md](../closed/touch-scroll-selects.md)), so touch-only users have no way to select a range at all.
+Since `4c5921c` a touch drag only scrolls, so touch-only users have no way to select a range at all. (`6c8996d` lets a drag select again, but only as the data-loss bug [touch-scroll-selects.md](touch-scroll-selects.md).)
 
 ## Likely cause
 Monaco (desktop component) maps the long-press `contextmenu` event to its menu.

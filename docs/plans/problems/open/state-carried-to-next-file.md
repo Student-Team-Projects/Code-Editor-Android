@@ -1,6 +1,6 @@
 # Scroll position and selection carry over into the next opened file
 
-**Severity:** minor (confusing; combined with [../closed/touch-scroll-selects.md](../closed/touch-scroll-selects.md) (now fixed) it raises the risk of overwriting).
+**Severity:** minor (confusing; combined with [touch-scroll-selects.md](touch-scroll-selects.md) (fixed in `4c5921c`, back in `6c8996d`) it raises the risk of overwriting).
 
 **Found:** `monaco-editor` @ `47f8a05`.
 **Status @ `UI` `1d1e68c`:** still applies (`setEditorValueFromAndroid` restores the selection and scroll after `setValue`).
