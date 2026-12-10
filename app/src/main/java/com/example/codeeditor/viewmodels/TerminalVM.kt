@@ -162,7 +162,7 @@ class TerminalVM(private val session: TermuxSession = TermuxSession.shared) : Vi
         }
     }
 
-    /** A project folder may be unreachable from Termux (no storage permission); fall back to `$HOME`. */
+    /** A project folder may be unreachable from Termux (e.g. no storage permission); fall back to `$HOME`. */
     private suspend fun checkCwd(connection: TermuxConnection) {
         val dir = _cwd.value ?: return
         val errors = StringBuilder()
@@ -172,11 +172,10 @@ class TerminalVM(private val session: TermuxSession = TermuxSession.shared) : Vi
         if (result.exitCode == 0) return
         _cwd.value = null
         val reason = synchronized(errors) { errors.toString().trim() }.ifEmpty { "exit ${result.exitCode}" }
-        append(
-            ChunkStyle.INFO,
-            "Can't open the project in Termux ($reason).\n" +
-                "Run termux-setup-storage in Termux to allow it. Using ~ for now.\n"
-        )
+        append(ChunkStyle.INFO, "Can't open the project in Termux ($reason).\n")
+        // Only shared storage needs Termux's storage permission.
+        if (dir.startsWith(SHARED_STORAGE_PREFIX)) append(ChunkStyle.INFO, "Run termux-setup-storage in Termux to allow it. ")
+        append(ChunkStyle.INFO, "Using ~ for now.\n")
     }
 
     private fun notConnectedMessage(): String {
@@ -216,5 +215,6 @@ class TerminalVM(private val session: TermuxSession = TermuxSession.shared) : Vi
         const val MAX_OUTPUT_CHARS = 256 * 1024
         private const val PUBLISH_INTERVAL_MS = 100L
         private const val SHORT_TIMEOUT_SEC = 15L
+        private const val SHARED_STORAGE_PREFIX = "/storage/"
     }
 }

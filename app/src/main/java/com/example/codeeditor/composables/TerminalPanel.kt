@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.example.codeeditor.terminal.ChunkStyle
 import com.example.codeeditor.terminal.OutputChunk
 import com.example.codeeditor.terminal.filesystemPathOf
@@ -66,6 +68,7 @@ import com.example.codeeditor.terminal.promptFor
 import com.example.codeeditor.termux.ConnectionState
 import com.example.codeeditor.ui.theme.CodeEditorTheme
 import com.example.codeeditor.viewmodels.TerminalVM
+import kotlinx.coroutines.launch
 
 /** Lets the View-based main screen embed the terminal. */
 object TerminalPanelHost {
@@ -85,6 +88,19 @@ object TerminalPanelHost {
     @JvmStatic
     fun setProjectDirectory(activity: AppCompatActivity, treeUri: Uri?) {
         viewModel(activity).setProjectDirectory(filesystemPathOf(treeUri))
+    }
+
+    /** Runs [action] each time a terminal command finishes, while the activity lives. */
+    @JvmStatic
+    fun onCommandFinished(activity: AppCompatActivity, action: Runnable) {
+        val vm = viewModel(activity)
+        activity.lifecycleScope.launch {
+            var wasRunning = false
+            vm.running.collect { running ->
+                if (wasRunning && !running) action.run()
+                wasRunning = running
+            }
+        }
     }
 
     private fun viewModel(activity: AppCompatActivity) = ViewModelProvider(activity)[TerminalVM::class.java]
@@ -165,6 +181,7 @@ private fun InputRow(vm: TerminalVM, prompt: String, running: Boolean) {
             keyboardActions = KeyboardActions(onSend = { vm.submit() }),
             modifier = Modifier
                 .weight(1f)
+                .testTag(TerminalTestTags.INPUT)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {
@@ -183,10 +200,11 @@ private fun InputRow(vm: TerminalVM, prompt: String, running: Boolean) {
         if (running) {
             FilledIconButton(
                 onClick = vm::stop,
+                modifier = Modifier.testTag(TerminalTestTags.STOP),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error)
             ) { Icon(Icons.Filled.Close, contentDescription = "Stop") }
         } else {
-            FilledIconButton(onClick = vm::submit) { Icon(Icons.Filled.Send, contentDescription = "Run") }
+            FilledIconButton(onClick = vm::submit, modifier = Modifier.testTag(TerminalTestTags.RUN)) { Icon(Icons.Filled.Send, contentDescription = "Run") }
         }
     }
 }
@@ -222,9 +240,23 @@ private fun Transcript(output: List<OutputChunk>, truncated: Boolean) {
     }
     Box(modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(8.dp)) {
         SelectionContainer {
-            Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = colors.onBackground)
+            Text(
+                text,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                color = colors.onBackground,
+                modifier = Modifier.testTag(TerminalTestTags.TRANSCRIPT)
+            )
         }
     }
 }
 
 private const val FOLLOW_SLACK_PX = 48
+
+/** Lets instrumented tests find the terminal's parts. */
+object TerminalTestTags {
+    const val INPUT = "terminalInput"
+    const val RUN = "terminalRun"
+    const val STOP = "terminalStop"
+    const val TRANSCRIPT = "terminalTranscript"
+}

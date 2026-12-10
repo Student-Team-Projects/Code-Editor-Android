@@ -57,9 +57,6 @@ fun MenuActions(
             .padding(ButtonRowPadding),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        Button(onClick = { mainActivity.showGitMenu = true }) {
-            Text("Git")
-        }
         Button(
             onClick = {
                 showDialogWithTwoButtons(

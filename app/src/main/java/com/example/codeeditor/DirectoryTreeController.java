@@ -10,8 +10,11 @@ import android.widget.Toast;
 
 import androidx.documentfile.provider.DocumentFile;
 
+import com.example.codeeditor.git.TreeMark;
+
 import java.io.File;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -19,6 +22,55 @@ public class DirectoryTreeController {
 
     private static final Map<String, Boolean> directoryColapsed = new HashMap<>();
     private static final Map<String, Long> lastClickTimes = new HashMap<>();
+    /** Git's marks for the shown project, by path relative to it. */
+    private static Map<String, TreeMark> marks = Collections.emptyMap();
+
+    /** Git's own folder: thousands of object files that mustn't be edited by hand. */
+    public static boolean isShown(String name) {
+        return !".git".equals(name);
+    }
+
+    /** Shows the marks on the entries already in the tree, and on those built later. */
+    public static void setMarks(MainActivity mainScreen, Map<String, TreeMark> newMarks) {
+        marks = newMarks;
+        LinearLayout scroller = mainScreen.findViewById(R.id.ExplorerScrollLayout);
+        for (int i = 0; i < scroller.getChildCount(); i++) {
+            View entry = scroller.getChildAt(i);
+            if (entry instanceof Button && entry.getTag(R.id.tree_rel_path) != null) decorate((Button) entry, mainScreen);
+        }
+    }
+
+    /** {@code relPath} is relative to the project folder, empty for the folder itself. */
+    private static String childPath(String relPath, String name) {
+        return relPath.isEmpty() ? name : relPath + "/" + name;
+    }
+
+    /** Colours the entry by its Git status and puts the status letter at its end, or shows it as unchanged. */
+    private static void decorate(Button button, MainActivity mainScreen) {
+        String relPath = (String) button.getTag(R.id.tree_rel_path);
+        boolean directory = button.getTag(R.id.tree_is_directory) != null;
+        TreeMark mark = marks.get(relPath);
+        if (mark == null) {
+            button.setTextColor(getThemeColor(mainScreen, directory
+                    ? androidx.appcompat.R.attr.colorPrimary
+                    : com.google.android.material.R.attr.colorOnSurface));
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null);
+            button.setContentDescription(null);
+            return;
+        }
+        int color = GitColors.of(mainScreen, mark.getColor());
+        button.setTextColor(color);
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                null, null, new LetterDrawable(mark.getLetter(), color, button.getTextSize()), null);
+        String name = relPath.substring(relPath.lastIndexOf('/') + 1);
+        button.setContentDescription(name + ", " + mark.getDescription());
+    }
+
+    private static void tag(Button button, String relPath, boolean directory, MainActivity mainScreen) {
+        button.setTag(R.id.tree_rel_path, relPath);
+        button.setTag(R.id.tree_is_directory, directory ? Boolean.TRUE : null);
+        decorate(button, mainScreen);
+    }
 
     private static int getThemeColor(Context context, int attrId) {
         TypedValue tv = new TypedValue();
@@ -28,7 +80,7 @@ public class DirectoryTreeController {
         return context.getColor(android.R.color.white);
     }
 
-    private static void generateTreeButtons(File currentFile, int depth, MainActivity mainScreen){
+    private static void generateTreeButtons(File currentFile, int depth, String relPath, MainActivity mainScreen){
         if (currentFile == null) return;
         Button button = new Button(mainScreen);
         String repeated = new String(new char[depth]).replace("\0", "   ");
@@ -36,12 +88,7 @@ public class DirectoryTreeController {
         button.setText(repeated + prefix + currentFile.getName());
         button.setBackground(mainScreen.getDrawable(R.drawable.transperent));
 
-        if (currentFile.isDirectory()) {
-            button.setTextColor(getThemeColor(mainScreen, androidx.appcompat.R.attr.colorPrimary));
-        } else {
-            button.setTextColor(getThemeColor(mainScreen, com.google.android.material.R.attr.colorOnSurface));
-        }
-        button.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+        tag(button, relPath, currentFile.isDirectory(), mainScreen);
 
         button.setGravity(Gravity.LEFT);
         button.setAllCaps(false);
@@ -88,13 +135,15 @@ public class DirectoryTreeController {
                     return f1.getName().compareToIgnoreCase(f2.getName());
                 });
                 for(File item: files){
-                    generateTreeButtons(item, depth + 1, mainScreen);
+                    if (isShown(item.getName())) {
+                        generateTreeButtons(item, depth + 1, childPath(relPath, item.getName()), mainScreen);
+                    }
                 }
             }
         }
     }
 
-    public static void generateTreeFromDocumentFile(DocumentFile currentDoc, int depth, MainActivity mainScreen) {
+    public static void generateTreeFromDocumentFile(DocumentFile currentDoc, int depth, String relPath, MainActivity mainScreen) {
         if (currentDoc == null) return;
         Button button = new Button(mainScreen);
         String repeated = new String(new char[depth]).replace("\0", "   ");
@@ -102,12 +151,7 @@ public class DirectoryTreeController {
         button.setText(repeated + prefix + currentDoc.getName());
         button.setBackground(mainScreen.getDrawable(R.drawable.transperent));
 
-        if (currentDoc.isDirectory()) {
-            button.setTextColor(getThemeColor(mainScreen, androidx.appcompat.R.attr.colorPrimary));
-        } else {
-            button.setTextColor(getThemeColor(mainScreen, com.google.android.material.R.attr.colorOnSurface));
-        }
-        button.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+        tag(button, relPath, currentDoc.isDirectory(), mainScreen);
 
         button.setGravity(Gravity.LEFT);
         button.setAllCaps(false);
@@ -142,7 +186,9 @@ public class DirectoryTreeController {
                     return f1.getName().compareToIgnoreCase(f2.getName());
                 });
                 for (DocumentFile item : files) {
-                    generateTreeFromDocumentFile(item, depth + 1, mainScreen);
+                    if (isShown(item.getName())) {
+                        generateTreeFromDocumentFile(item, depth + 1, childPath(relPath, item.getName()), mainScreen);
+                    }
                 }
             }
         }
@@ -155,7 +201,7 @@ public class DirectoryTreeController {
         while (parent.getParentFile() != null) {
             parent = parent.getParentFile();
         }
-        generateTreeFromDocumentFile(parent, 0, mainScreen);
+        generateTreeFromDocumentFile(parent, 0, "", mainScreen);
     }
 
     private static void generateExplorerTree(MainActivity mainScreen){
@@ -165,24 +211,22 @@ public class DirectoryTreeController {
         if (directory == null) {
             directory = mainScreen.getFilesDir();
         }
-        generateTreeButtons(directory, 0, mainScreen);
+        generateTreeButtons(directory, 0, "", mainScreen);
     }
 
+    // The tree's visibility belongs to MainActivity.showPanel.
     public static void setEnabled(MainActivity mainScreen){
         mainScreen.findViewById(R.id.ExplorerLayout).setEnabled(true);
-        mainScreen.findViewById(R.id.ExplorerLayout).setVisibility(View.VISIBLE);
         generateExplorerTree(mainScreen);
     }
 
     public static void setEnabledForDocumentFile(MainActivity mainScreen, DocumentFile docFile) {
         mainScreen.findViewById(R.id.ExplorerLayout).setEnabled(true);
-        mainScreen.findViewById(R.id.ExplorerLayout).setVisibility(View.VISIBLE);
         refreshDocumentTree(mainScreen, docFile);
     }
 
     public static void setDisabled(MainActivity mainScreen){
         mainScreen.findViewById(R.id.ExplorerLayout).setEnabled(false);
-        mainScreen.findViewById(R.id.ExplorerLayout).setVisibility(View.INVISIBLE);
         generateExplorerTree(mainScreen);
     }
 }

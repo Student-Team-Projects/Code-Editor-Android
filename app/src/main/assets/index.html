@@ -50,10 +50,26 @@
         #container {
             flex: 1;
             width: 100%;
+            height: 100%;
             overflow: hidden;
             touch-action: none;
             -webkit-user-select: text !important;
             user-select: text !important;
+        }
+        /* The diff view replaces the editor and its toolbar while shown; it has none of the editor's pointer handlers. */
+        #diffContainer {
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+            display: none;
+        }
+        #diffMessage {
+            flex: 1;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            color: #cccccc;
+            font-size: 15px;
         }
     </style>
 </head>
@@ -67,6 +83,8 @@
     <button class="btn btn-suggest" onclick="editorTriggerSuggest()">Suggest</button>
 </div>
 <div id="container"></div>
+<div id="diffContainer"></div>
+<div id="diffMessage"></div>
 
 <script>
     window.onerror = function(msg, url, lineNo, columnNo, error) {
@@ -111,7 +129,7 @@
             automaticLayout: true,
             minimap: { enabled: false },
             fontSize: 14,
-            scrollBeyondLastLine: false,
+            scrollBeyondLastLine: true,
             wordWrap: 'on',
             readOnly: false,
             domReadOnly: false,
@@ -169,6 +187,11 @@
         let startPos = null;
         let lastClickTime = 0;
         let clickCount = 0;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let dragScrollInterval = null;
 
         const containerEl = document.getElementById('container');
 
@@ -177,86 +200,164 @@
             e.preventDefault();
         });
 
+        function stopAutoScroll() {
+            if (dragScrollInterval) {
+                clearInterval(dragScrollInterval);
+                dragScrollInterval = null;
+            }
+        }
+
+        function startAutoScrollIfNeeded() {
+            if (dragScrollInterval) return;
+            dragScrollInterval = setInterval(function() {
+                if (!isMouseDown || !window.editor || !startPos || clickCount > 1) {
+                    stopAutoScroll();
+                    return;
+                }
+
+                const rect = containerEl.getBoundingClientRect();
+                const edgeThreshold = 40; // 40px boundary
+                const scrollSpeed = 25;   // px per 30ms tick
+
+                let scrollDelta = 0;
+                if (lastMouseY > rect.bottom - edgeThreshold) {
+                    scrollDelta = scrollSpeed;
+                } else if (lastMouseY < rect.top + edgeThreshold) {
+                    scrollDelta = -scrollSpeed;
+                }
+
+                if (scrollDelta !== 0) {
+                    const newScroll = window.editor.getScrollTop() + scrollDelta;
+                    window.editor.setScrollTop(newScroll);
+
+                    const target = window.editor.getTargetAtClientPoint(lastMouseX, lastMouseY);
+                    if (target && target.position) {
+                        window.editor.setSelection(monaco.Range.fromPositions(startPos, target.position));
+                    }
+                }
+            }, 30);
+        }
+
+        // DOM Wheel Listener for Mouse Scroll Wheel
+        window.addEventListener('wheel', function(e) {
+            if (window.editor) {
+                if (e.cancelable) {
+                    e.preventDefault();
+                }
+                let dy = e.deltaY;
+                let dx = e.deltaX;
+
+                if (e.deltaMode === 1) { // Line scroll mode
+                    dy *= 30;
+                    dx *= 30;
+                } else if (e.deltaMode === 0 && Math.abs(dy) > 0 && Math.abs(dy) < 10) {
+                    dy *= 20;
+                }
+
+                if (dy !== 0) {
+                    window.editor.setScrollTop(window.editor.getScrollTop() + dy);
+                }
+                if (dx !== 0) {
+                    window.editor.setScrollLeft(window.editor.getScrollLeft() + dx);
+                }
+            }
+        }, { passive: false });
+
         // Touch is left to Monaco (tap = cursor, drag = scroll): a finger drag here selected the
         // text scrolling under it, and the next keystroke replaced that selection.
         containerEl.addEventListener('pointerdown', function(e) {
-            if (e.pointerType !== 'touch') {
-                isMouseDown = true;
-                const currentTime = Date.now();
-                const timeDiff = currentTime - lastClickTime;
+            if (e.pointerType === 'touch') return;
+            isMouseDown = true;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
 
-                if (timeDiff < 350) {
-                    clickCount++;
-                } else {
-                    clickCount = 1;
-                }
-                lastClickTime = currentTime;
+            const currentTime = Date.now();
+            const timeDiff = currentTime - lastClickTime;
 
-                if (window.editor) {
-                    const target = window.editor.getTargetAtClientPoint(e.clientX, e.clientY);
-                    if (target && target.position) {
-                        const targetPos = target.position;
+            if (timeDiff < 350) {
+                clickCount++;
+            } else {
+                clickCount = 1;
+            }
+            lastClickTime = currentTime;
 
-                        if (clickCount === 2) {
-                            // DOUBLE-CLICK: Select word with multi-phase enforcement
-                            const selectWord = () => {
-                                const model = window.editor.getModel();
-                                if (model) {
-                                    const word = model.getWordAtPosition(targetPos);
-                                    if (word) {
-                                        const wordRange = new monaco.Range(
-                                            targetPos.lineNumber,
-                                            word.startColumn,
-                                            targetPos.lineNumber,
-                                            word.endColumn
-                                        );
-                                        window.editor.setSelection(wordRange);
-                                        window.editor.focus();
-                                    }
-                                }
-                            };
-                            selectWord();
-                            setTimeout(selectWord, 50);
-                            setTimeout(selectWord, 150);
-                        } else if (clickCount >= 3) {
-                            // TRIPLE-CLICK: Select line with multi-phase enforcement
-                            const selectLine = () => {
-                                const model = window.editor.getModel();
-                                if (model) {
-                                    const maxCol = model.getLineMaxColumn(targetPos.lineNumber);
-                                    const lineRange = new monaco.Range(
+            if (window.editor) {
+                const target = window.editor.getTargetAtClientPoint(e.clientX, e.clientY);
+                if (target && target.position) {
+                    const targetPos = target.position;
+
+                    if (clickCount === 2) {
+                        // DOUBLE-CLICK: Select word with multi-phase enforcement
+                        const selectWord = () => {
+                            const model = window.editor.getModel();
+                            if (model) {
+                                const word = model.getWordAtPosition(targetPos);
+                                if (word) {
+                                    const wordRange = new monaco.Range(
                                         targetPos.lineNumber,
-                                        1,
+                                        word.startColumn,
                                         targetPos.lineNumber,
-                                        maxCol
+                                        word.endColumn
                                     );
-                                    window.editor.setSelection(lineRange);
+                                    window.editor.setSelection(wordRange);
                                     window.editor.focus();
                                 }
-                            };
-                            selectLine();
-                            setTimeout(selectLine, 50);
-                            setTimeout(selectLine, 150);
-                            clickCount = 0;
-                        } else {
-                            // SINGLE-CLICK: Set cursor & drag start
-                            startPos = targetPos;
-                            window.editor.setPosition(startPos);
-                            window.editor.focus();
-                        }
+                            }
+                        };
+                        selectWord();
+                        setTimeout(selectWord, 50);
+                        setTimeout(selectWord, 150);
+                    } else if (clickCount >= 3) {
+                        // TRIPLE-CLICK: Select line with multi-phase enforcement
+                        const selectLine = () => {
+                            const model = window.editor.getModel();
+                            if (model) {
+                                const maxCol = model.getLineMaxColumn(targetPos.lineNumber);
+                                const lineRange = new monaco.Range(
+                                    targetPos.lineNumber,
+                                    1,
+                                    targetPos.lineNumber,
+                                    maxCol
+                                );
+                                window.editor.setSelection(lineRange);
+                                window.editor.focus();
+                            }
+                        };
+                        selectLine();
+                        setTimeout(selectLine, 50);
+                        setTimeout(selectLine, 150);
+                        clickCount = 0;
+                    } else {
+                        // SINGLE-CLICK: Set cursor & drag start
+                        startPos = targetPos;
+                        window.editor.setPosition(startPos);
+                        window.editor.focus();
+                        startAutoScrollIfNeeded();
                     }
                 }
             }
         });
 
         containerEl.addEventListener('pointermove', function(e) {
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+
             if (isMouseDown && window.editor && startPos && clickCount <= 1) {
-                const target = window.editor.getTargetAtClientPoint(e.clientX, e.clientY);
-                if (target && target.position) {
-                    window.editor.setSelection(monaco.Range.fromPositions(startPos, target.position));
+                const moveDist = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+                if (moveDist > 3) {
+                    if (e.cancelable) {
+                        e.preventDefault();
+                    }
+                    const target = window.editor.getTargetAtClientPoint(e.clientX, e.clientY);
+                    if (target && target.position) {
+                        window.editor.setSelection(monaco.Range.fromPositions(startPos, target.position));
+                    }
                 }
             }
         });
+
         document.getElementById('container').addEventListener('touchstart', function() {
             if (window.editor) {
                 window.editor.focus();
@@ -265,6 +366,12 @@
 
         document.addEventListener('pointerup', function(e) {
             isMouseDown = false;
+            stopAutoScroll();
+        });
+
+        document.addEventListener('pointercancel', function(e) {
+            isMouseDown = false;
+            stopAutoScroll();
         });
 
         window.addEventListener('resize', function() {
@@ -282,9 +389,14 @@
     function loadMonaco() {
         const vsPath = 'monaco/min/vs';
 
+        // Monaco computes diffs (and word suggestions) in a web worker. Pages from file:// can't start one from a
+        // file, so a data: worker loads Monaco's own worker script, which the WebView's file access allows.
         window.MonacoEnvironment = {
             getWorkerUrl: function () {
-                return 'data:text/javascript;charset=utf-8,';
+                const base = new URL('monaco/min/', location.href).href;
+                const source = "self.MonacoEnvironment = { baseUrl: '" + base + "' };" +
+                    "importScripts('" + base + "vs/base/worker/workerMain.js');";
+                return 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source);
             }
         };
 
@@ -303,6 +415,33 @@
     }
 
     loadMonaco();
+
+    function scrollEditorBy(deltaPixels) {
+        if (window.editor) {
+            let dy = deltaPixels;
+            if (Math.abs(dy) <= 3) {
+                dy = dy * 120;
+            }
+            const currentScroll = window.editor.getScrollTop();
+            console.log("MonacoJS: scrollEditorBy dy=" + dy + " oldScrollTop=" + currentScroll);
+            window.editor.setScrollTop(currentScroll + dy);
+        }
+    }
+
+    function scrollEditorHorizontalBy(deltaPixels) {
+        if (window.editor) {
+            let dx = deltaPixels;
+            if (Math.abs(dx) <= 3) {
+                dx = dx * 120;
+            }
+            const currentScroll = window.editor.getScrollLeft();
+            console.log("MonacoJS: scrollEditorHorizontalBy dx=" + dx + " oldScrollLeft=" + currentScroll);
+            window.editor.setScrollLeft(currentScroll + dx);
+        }
+    }
+
+    window.scrollEditorBy = scrollEditorBy;
+    window.scrollEditorHorizontalBy = scrollEditorHorizontalBy;
 
     function base64ToUtf8(base64) {
         try {
@@ -392,6 +531,71 @@
             }
         }
     }
+    // The diff shown in place of the editor; the editor's own model is left alone, so its edits and undo survive.
+    let diffEditor = null;
+    let diffModels = [];
+
+    /** Shows the diff of two base64 UTF-8 texts, or only [message] when there's none to show. */
+    function showDiff(originalB64, modifiedB64, extension, message) {
+        hideDiff();
+        setDiffShown(true);
+        if (message) {
+            const messageEl = document.getElementById('diffMessage');
+            messageEl.textContent = message;
+            messageEl.style.display = 'flex';
+            return;
+        }
+        const language = getLanguageByExtension(extension);
+        diffModels = [
+            monaco.editor.createModel(base64ToUtf8(originalB64), language),
+            monaco.editor.createModel(base64ToUtf8(modifiedB64), language),
+        ];
+        const el = document.getElementById('diffContainer');
+        el.style.display = 'block';
+        diffEditor = monaco.editor.createDiffEditor(el, {
+            readOnly: true,
+            originalEditable: false,
+            automaticLayout: true,
+            renderSideBySide: true,
+            // Inline below the width where two sides would be too narrow to read.
+            useInlineViewWhenSpaceIsLimited: true,
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            fontSize: 14,
+        });
+        diffEditor.setModel({ original: diffModels[0], modified: diffModels[1] });
+    }
+
+    /** Closes the diff and shows the editor again. */
+    function hideDiff() {
+        if (diffEditor) {
+            diffEditor.dispose();
+            diffEditor = null;
+        }
+        diffModels.forEach(m => m.dispose());
+        diffModels = [];
+        document.getElementById('diffMessage').style.display = 'none';
+        setDiffShown(false);
+    }
+
+    function setDiffShown(shown) {
+        document.getElementById('container').style.display = shown ? 'none' : '';
+        document.getElementById('toolbar').style.display = shown ? 'none' : '';
+        document.getElementById('diffContainer').style.display = 'none';
+        if (!shown && window.editor) window.editor.layout();
+    }
+
+    /** For tests: the texts the diff compares and how many changed regions it found, or null when none is shown. */
+    function diffTexts() {
+        if (diffModels.length !== 2) return null;
+        const changes = diffEditor ? diffEditor.getLineChanges() : null;
+        return {
+            original: diffModels[0].getValue(),
+            modified: diffModels[1].getValue(),
+            changes: changes ? changes.length : -1,
+        };
+    }
+
     function editorUndo() {
         if (window.editor) {
             window.editor.trigger('keyboard', 'undo', null);

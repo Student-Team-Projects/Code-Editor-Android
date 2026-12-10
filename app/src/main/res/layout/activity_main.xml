@@ -23,18 +23,6 @@
             tools:layout_editor_absoluteX="0dp"
             tools:layout_editor_absoluteY="0dp">
 
-            <ImageButton
-                android:id="@+id/hamburger_menu"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="4dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Menu"
-                android:padding="8dp"
-                android:src="@android:drawable/ic_menu_sort_by_size"
-                app:tint="?attr/colorPrimary" />
-
             <ImageView
                 android:id="@+id/imageView2"
                 android:layout_width="40dp"
@@ -62,90 +50,196 @@
             android:background="?attr/colorSecondary"
             tools:ignore="MissingConstraints" />
 
-        <!-- 10% width Left Sidebar Panel -->
         <LinearLayout
             android:id="@+id/LeftSidebarLayout"
-            android:layout_width="0dp"
+            android:layout_width="56dp"
             android:layout_height="match_parent"
             android:layout_marginTop="58dp"
             android:background="?attr/colorSurface"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
-            app:layout_constraintWidth_percent="0.10"
             app:layout_constraintStart_toStartOf="parent"
             tools:ignore="MissingConstraints">
 
-            <!-- Switches the right panel between the editor and the terminal. -->
             <ImageButton
-                android:id="@+id/terminal_toggle"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="8dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Show terminal"
-                android:padding="8dp"
-                android:src="@drawable/ic_terminal"
-                app:tint="?attr/colorPrimary" />
+                android:id="@+id/explorer_toggle"
+                style="@style/SidebarIcon"
+                android:contentDescription="@string/panel_explorer"
+                android:src="@drawable/ic_folder"
+                android:tooltipText="@string/panel_explorer" />
+
+            <ImageButton
+                android:id="@+id/termux_toggle"
+                style="@style/SidebarIcon"
+                android:contentDescription="@string/panel_termux"
+                android:src="@drawable/ic_termux"
+                android:tooltipText="@string/panel_termux" />
+
+            <ImageButton
+                android:id="@+id/file_toggle"
+                style="@style/SidebarIcon"
+                android:contentDescription="@string/panel_files"
+                android:src="@drawable/ic_file"
+                android:tooltipText="@string/panel_files" />
+
+            <ImageButton
+                android:id="@+id/github_toggle"
+                style="@style/SidebarIcon"
+                android:contentDescription="@string/panel_git"
+                android:src="@drawable/ic_github"
+                android:tooltipText="@string/panel_git" />
+
+            <ImageButton
+                android:id="@+id/settings_toggle"
+                style="@style/SidebarIcon"
+                android:contentDescription="@string/panel_settings"
+                android:src="@android:drawable/ic_menu_preferences"
+                android:tooltipText="@string/panel_settings" />
         </LinearLayout>
 
-        <!-- 2px Divider bar between LeftSidebarLayout and ExplorerLayout -->
+        <!-- 2px Divider bar between LeftSidebarLayout and SidePanel -->
         <View
             android:layout_width="2dp"
             android:layout_height="match_parent"
             android:layout_marginTop="58dp"
             app:layout_constraintStart_toEndOf="@+id/LeftSidebarLayout"
+            android:background="?attr/colorSecondary"
+            tools:ignore="MissingConstraints" />
+
+        <!-- Shows one panel at a time; GONE gives the editor the full width. -->
+        <FrameLayout
+            android:id="@+id/SidePanel"
+            android:layout_width="300dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="58dp"
+            android:layout_marginStart="2dp"
+            app:layout_constraintStart_toEndOf="@+id/LeftSidebarLayout"
+            tools:ignore="MissingConstraints">
+
+            <com.example.codeeditor.DirectoryTree
+                android:id="@+id/ExplorerLayout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/explorer_panel_background">
+
+                <ScrollView
+                    android:id="@+id/ExplorerScroll"
+                    android:layout_width="250dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/transperent">
+
+                    <LinearLayout
+                        android:id="@+id/ExplorerScrollLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical"
+                        android:gravity="left|top"
+                        android:background="@color/transparent">
+                    </LinearLayout>
+                </ScrollView>
+
+            </com.example.codeeditor.DirectoryTree>
+
+            <com.example.codeeditor.TermuxBar
+                android:id="@+id/termuxBar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <com.example.codeeditor.FileBar
+                android:id="@+id/fileBar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <com.example.codeeditor.GithubBar
+                android:id="@+id/githubBar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <com.example.codeeditor.SettingsBar
+                android:id="@+id/settingsBar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+        </FrameLayout>
+
+        <!-- 2px Divider bar between SidePanel and the right-hand panel.
+             With SidePanel gone it lies on top of the one before it. -->
+        <View
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="58dp"
+            app:layout_constraintStart_toEndOf="@+id/SidePanel"
             android:background="?attr/colorSecondary"
             tools:ignore="MissingConstraints" />
 
         <LinearLayout
-            android:id="@+id/ExplorerLayout"
-            android:layout_width="300dp"
-            android:layout_height="match_parent"
-            android:background="@drawable/explorer_panel_background"
-            android:gravity="center"
-            android:orientation="horizontal"
+            android:id="@+id/RightPanelTabs"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
             android:layout_marginTop="58dp"
-            app:layout_constraintStart_toEndOf="@+id/LeftSidebarLayout"
             android:layout_marginStart="2dp"
-            tools:ignore="MissingConstraints">
+            android:background="?attr/colorSurface"
+            android:orientation="horizontal"
+            app:layout_constraintStart_toEndOf="@+id/SidePanel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
 
-            <ScrollView
-                android:id="@+id/ExplorerScroll"
-                android:layout_width="250dp"
+            <TextView
+                android:id="@+id/editor_tab"
+                style="@style/RightPanelTab"
+                android:text="@string/no_file" />
+
+            <TextView
+                android:id="@+id/terminal_tab"
+                style="@style/RightPanelTab"
+                android:text="@string/tab_terminal" />
+
+            <!-- A Git diff opened from the Git panel, with its actions; shown only while there is one. -->
+            <LinearLayout
+                android:id="@+id/diff_tab_group"
+                android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:background="@drawable/transperent">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
-                <LinearLayout
-                    android:id="@+id/ExplorerScrollLayout"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"
-                    android:gravity="left|top"
-                    android:background="@color/transparent">
-                </LinearLayout>
-            </ScrollView>
+                <TextView
+                    android:id="@+id/diff_tab"
+                    style="@style/RightPanelTab" />
 
+                <TextView
+                    android:id="@+id/diff_open_file"
+                    style="@style/DiffTabAction"
+                    android:contentDescription="@string/diff_open_file"
+                    android:text="↗" />
+
+                <TextView
+                    android:id="@+id/diff_refresh"
+                    style="@style/DiffTabAction"
+                    android:contentDescription="@string/diff_refresh"
+                    android:text="↻" />
+
+                <TextView
+                    android:id="@+id/diff_close"
+                    style="@style/DiffTabAction"
+                    android:contentDescription="@string/diff_close"
+                    android:text="×" />
+            </LinearLayout>
         </LinearLayout>
-
-        <!-- 2px Divider bar between ExplorerLayout and CodeTextLayout -->
-        <View
-            android:layout_width="2dp"
-            android:layout_height="match_parent"
-            android:layout_marginTop="58dp"
-            app:layout_constraintStart_toEndOf="@+id/ExplorerLayout"
-            android:background="?attr/colorSecondary"
-            tools:ignore="MissingConstraints" />
 
         <FrameLayout
             android:id="@+id/CodeTextLayout"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginTop="58dp"
-            app:layout_constraintStart_toEndOf="@+id/ExplorerLayout"
+            android:layout_height="0dp"
+            app:layout_constraintStart_toEndOf="@+id/SidePanel"
             app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/RightPanelTabs"
+            app:layout_constraintBottom_toBottomOf="parent"
             android:layout_marginStart="2dp"
-            android:background="@drawable/code_text_panel_background"
-            tools:ignore="MissingConstraints">
+            android:background="@drawable/code_text_panel_background">
 
             <com.example.codeeditor.CodeWebView
                 android:id="@+id/codeView"
